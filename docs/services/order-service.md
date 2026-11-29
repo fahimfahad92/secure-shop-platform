@@ -17,11 +17,11 @@ All endpoints work only on the caller's own orders.
 
 | Method | Path | Needs | Success |
 |---|---|---|---|
-| `POST` | `/orders` | `orders:write` + role `user` | `201` with `Location` |
+| `POST` | `/orders` | `orders:write` + role `user` | `201` with `Location`; `400` (unknown product); `409` (not enough stock); `503` (Product Service down or a bad reply). A failed create writes nothing |
 | `GET` | `/orders` | `orders:read` + role `user` | `200`, the caller's orders only |
 | `GET` | `/orders/{id}` | `orders:read` + role `user` | `200`, or `404` |
-| `PUT` | `/orders/{id}` | `orders:write` + role `user` | `200`; `404`; `409` (not `PENDING`, not enough stock, product gone); `503` |
-| `POST` | `/orders/{id}/confirm` | `orders:write` + role `user` | `200`; `404`; `409` (not allowed from the current status) |
+| `PUT` | `/orders/{id}` | `orders:write` + role `user` | `200`; `404`; `409` (not `PENDING`, not enough stock, product gone: the order becomes `REJECTED`); `503` |
+| `POST` | `/orders/{id}/confirm` | `orders:write` + role `user` | `200`; `404`; `409` (not allowed from the current status, or product gone: the order becomes `REJECTED`); `503` (Product Service down) |
 | `POST` | `/orders/{id}/cancel` | `orders:write` + role `user` | `200`; `404`; `409` (not allowed, or the cancel window has closed) |
 | `DELETE` | `/orders/{id}` | `orders:write` + role `user` | `204`, or `404` |
 
@@ -53,10 +53,11 @@ Response:
 
 ```json
 { "id": 7, "productId": 1, "quantity": 2, "unitPrice": 99.99, "totalPrice": 199.98,
-  "status": "PENDING", "createdAt": "2026-10-04T10:00:00Z", "updatedAt": "2026-10-04T10:00:00Z" }
+  "status": "PENDING", "failureReason": null,
+  "createdAt": "2026-10-04T10:00:00Z", "updatedAt": "2026-10-04T10:00:00Z" }
 ```
 
-The owner (`sub`) is stored but not returned.
+`failureReason` is set only on a `REJECTED` order, as `CODE: message` (e.g. `"PRODUCT_REMOVED: Product 1 is no longer available"`). The owner (`sub`) is stored but not returned.
 
 </details>
 
@@ -108,16 +109,21 @@ Because ownership is part of the query, someone else's order and a non-existent 
 
 Sequence diagram: [architecture.md → Placing an order](../architecture.md#placing-an-order).
 
-1. Read `productId` and `quantity` from the request.
-2. Call Product Service `GET /products/{id}` for the current price and stock.
-3. Reject if `quantity` is more than the stock.
-4. Save the order with `unitPrice` from the catalog, `totalPrice = unitPrice × quantity`, and the owner from the token.
+No DB transaction and no connection is held while Product Service answers. The row is written only for a placed order ([ADR-0015](../adr/0015-no-transactional-failures-recorded-as-state.md), order create; T18).
 
-| Product Service says | Order Service answers |
-|---|---|
-| `404` | `400`. The bad input is `productId` in the body. `/orders` itself is fine |
-| `200`, but not enough stock | `409 Conflict` |
-| Any other error, or no answer | `503`. The order isn't wrong, it just can't be priced now |
+1. Read `productId` and `quantity` from the request.
+2. Call Product Service `GET /products/{id}` for the current price and stock, and check the reply: `id` must be the requested product, `price` present and above 0, `stock` present and not negative (finding #22).
+3. Reject if `quantity` is more than the stock.
+4. Insert the order as `PENDING`, with `unitPrice` from the catalog, `totalPrice = unitPrice × quantity`, the owner from the token, and all timestamps from the service's `Clock`.
+
+| Product Service says | Order Service answers | Log (nothing is written) |
+|---|---|---|
+| `404` | `400`. The bad input is `productId` in the body. `/orders` itself is fine | WARN `PRODUCT_NOT_FOUND` |
+| `200`, but not enough stock | `409 Conflict` | WARN `INSUFFICIENT_STOCK` |
+| `200`, but a bad reply (other product, missing or non-positive price, missing or negative stock, unreadable body) | `503` | ERROR `PRODUCT_REPLY_INVALID` |
+| Any other error, or no answer | `503`. The order isn't wrong, it just can't be priced now | ERROR `PRODUCT_UNAVAILABLE` |
+
+Each log line names the caller's `sub`, the product, the quantity and the dependency. A failed create leaves no row, so the log is its record.
 
 <details>
 <summary>Notes on the Product Service call</summary>
@@ -134,11 +140,14 @@ Sequence diagram: [architecture.md → Placing an order](../architecture.md#plac
 
 | Current status | `PUT` (quantity) | `POST …/confirm` | `POST …/cancel` |
 |---|---|---|---|
-| `PENDING` | Allowed. Stock is checked again with Product Service; the price from creation is kept | → `CONFIRMED` | → `CANCELLED` |
+| `PENDING` | Allowed. Stock is checked again with Product Service; the price from creation is kept | Product Service is asked whether the product still exists, then → `CONFIRMED` | → `CANCELLED` |
 | `CONFIRMED` | `409` | `200`, unchanged | → `CANCELLED` within `orders.cancel-window` (30 min) of confirmation, then `409` |
 | `CANCELLED` | `409` | `409` | `200`, unchanged |
+| `REJECTED` (system-owned, terminal) | `409` | `409` | `409` |
 
-- **`PUT` and Product Service:** not enough stock → `409`; the product was removed from the catalog → `409` "product no longer available"; Product Service down → `503`. Nothing is written in any of these cases.
+- **`PUT` and Product Service:** not enough stock → `409`, nothing written; Product Service down or a bad reply → `503`, nothing written.
+- **Product removed from the catalog** (Product Service `404`) on `PUT` or confirm: the order becomes `REJECTED` with `failureReason` `PRODUCT_REMOVED: Product N is no longer available`, and the answer is `409` "Product N is no longer available; order M has been rejected". A `REJECTED` order can't be changed again.
+- **Confirm** checks only that the product still exists, not the stock. Confirming an already confirmed order makes no Product call.
 - **Repeating a confirm or cancel** that already happened returns the order unchanged, so a retry after a lost response is safe.
 - **For now the owner confirms and cancels.** Payment will take this over (#01 v2).
 
@@ -165,7 +174,9 @@ Flyway migrations:
 |---|---|
 | `V1` | Creates `orders` |
 | `V2` | Deletes all existing rows, adds `user_sub NOT NULL` and an index on it. Rows from before ownership existed had no owner and nothing correct to backfill |
-| `V3` | Adds `status_changed_at NOT NULL` (backfilled from `updated_at`) and an index on `(status, status_changed_at)`: the cancel window and stuck-row detection read it (ADR-0015, 0016) |
+| `V3` | Adds `status_changed_at NOT NULL` (backfilled from `updated_at`) and an index on `(status, status_changed_at)`: the cancel window reads it (ADR-0015, 0016) |
+| `V4` | `CHECK (unit_price > 0 AND total_price > 0)` (finding #22). Fails on an existing row with a price of 0 or less |
+| `V5` | Adds `REJECTED` to the status `CHECK`, and a nullable `failure_reason VARCHAR(500)` (ADR-0016) |
 
 No secrets needed.
 

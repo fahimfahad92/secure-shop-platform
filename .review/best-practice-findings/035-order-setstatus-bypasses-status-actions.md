@@ -18,6 +18,12 @@
 - **Option 2:** keep the setter and add an ArchUnit rule (with `tx-99`): only `..repository..` and test code may change `Order.status`, and no production class calls `Order.setStatus`.
 - Either way, cite the test in ADR-0016's Verification.
 
+**Added 2026-11-29 (`java-scoped-code-review diff 16`, finding 4):**
+- The same applies to building an order. PR #16 replaced `@PrePersist onCreate` with `Order.place(...)`, which sets the status, the total and all three timestamps from the `Clock`. The public no-arg constructor and setters are still there.
+- An order built with `new Order()` plus setters and then saved now fails with a NOT NULL violation (a 500), instead of silently getting `Instant.now()` defaults. No production code does this, but nothing enforces `place` as the only way in.
+- `@PreUpdate onUpdate` still uses `Instant.now()`. No production `save` updates an order since ADR-0016.
+- Fix with this finding: make the constructor `protected` (JPA needs no more) and drop the setters. Tests use `Order.place` plus a test-only status helper, or `JdbcTemplate` rows. Drop `@PreUpdate`, or move it to the `Clock`.
+
 **Understand first:** Fowler's *Remove Setting Method*, and why a JPA entity needs a no-arg constructor but not public setters (field access). Also how ArchUnit's `noClasses().should().callMethod(...)` expresses "nobody outside X calls Y".
 
 **Links:** ADR-0016, `tasks/tx-99-archunit-no-transactional` (the ArchUnit work), `tasks/tx-order-create` (adds `REJECTED`, so more transitions will rely on this).

@@ -2,10 +2,12 @@
 
 | | |
 |---|---|
-| Status | Open |
+| Status | Done 2026-11-29 (`67931e6`) |
 | Severity | MINOR |
 | Rule | SB-SEC |
 | Service | order-service |
+
+**Status:** Done 2026-11-29, commit `67931e6` (PR #16, merged `11e2351`). `ProductClient` validates every reply where it reads it, so `create`, `update` and `confirm` all get the checks: `id` matches the request, `price` present and > 0, `stock` present and ≥ 0, unreadable body refused. Each is an `InvalidProductReplyException` → `503`, nothing written. The stored `product_id` is the requested one. V4 adds `CHECK (unit_price > 0 AND total_price > 0)`. Tests: `ProductClientTest` (10 cases), `OrderProductLookupTest.createOrder_invalidProductReply_returns503AndWritesNothing`, `OrderSchemaTest.insert_zeroOrNegativePrice_violatesCheck`. T38 keeps status Open (control added, a forged plausible price still passes). Follow-up: the 503 body names the bad field (#36). Task: `Interview-Preparation/tasks/tx-order-create/`.
 
 **Where:** `backend/order-service/.../service/OrderService.java` (`create`), a new Flyway migration in `backend/order-service/src/main/resources/db/migration/`
 

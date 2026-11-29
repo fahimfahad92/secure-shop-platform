@@ -9,13 +9,13 @@
 
 **Where:** `OrderController` `POST /orders` → `OrderService#create`. No `Idempotency-Key` header and no unique constraint that would catch a repeated request.
 
-**What:** if the response is lost (a pod is killed after the commit, a timeout at the Gateway, a dropped connection), the customer doesn't know whether the order was placed, and clicking again creates a second, real order. This happens **with or without** `@Transactional`: a rollback covers a crash *before* the commit, not after it. ADR-0015 changes the shape slightly (a crash mid-flight leaves a stuck `CREATING` trace row, not a second placed order), but the double-submit itself stays.
+**What:** if the response is lost (a pod is killed after the commit, a timeout at the Gateway, a dropped connection), the customer doesn't know whether the order was placed, and clicking again creates a second, real order. This happens **with or without** `@Transactional`: a rollback covers a crash *before* the commit, not after it. Since PR #16 the order is inserted only after the Product call (ADR-0015, revised), so a crash before the `INSERT` leaves nothing. The double submit itself stays.
 
 **Why it matters:** duplicate orders, and later duplicate stock reservations once #03 (step 5) adds `reserve-stock`. Retries at the Gateway or in the frontend (step 6c resilience) would make it more likely, not less. Found in the `tx-00` interview drill (`Interview-Preparation/tasks/completed/tx-00-adr-no-transactional/drill.md`, Q1).
 
 **Fix direction:**
 - The client sends an `Idempotency-Key` (a UUID per "Place order" click). Order Service stores it with the order (`UNIQUE (user_sub, idempotency_key)`) and, on a repeat, returns the existing order instead of creating one.
-- A key seen while its order is still `CREATING` answers `409` or `202` ("still processing"), not a second attempt.
+- A key seen while its first request is still in flight answers `409` or `202` ("still processing"), not a second attempt. Since PR #16 there is no in-flight order row (the order is inserted after the Product call), so "in flight" needs its own marker, e.g. the key row inserted first with no order id yet.
 - Keys expire after a window (e.g. 24 h).
 
 Likely together with step 6d (#01 v2 API hardening) (API hardening) and the retry-policy ADR listed in `project-ideas/01-oauth2-oidc/requirements.md` (ADR list item 6), since retries are only safe on idempotent calls.

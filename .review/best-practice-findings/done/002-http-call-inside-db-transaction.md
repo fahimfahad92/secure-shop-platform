@@ -2,10 +2,12 @@
 
 | | |
 |---|---|
-| Status | Open |
+| Status | Done 2026-11-29 (`67931e6`) |
 | Severity | MAJOR |
 | Rule | SB-JPA-02 |
 | Service | order-service |
+
+**Status:** Done 2026-11-29, commit `67931e6` (PR #16, merged `11e2351`). `OrderService.create` has no `@Transactional`. It calls Product Service with no DB connection held, then inserts a priced `PENDING` order only on success; a failed attempt writes nothing and is logged (ADR-0015, order create, revised 2026-11-29: insert after the Product call, not the `CREATING`-first direction below). Test: `CreateOrderConnectionTest.getOrders_whileCreateWaitsOnProduct_isServed` (pool of 1, blocked Product call: a parallel `GET /orders` got `503` before, `200` after). T18 → `Verified`. Task: `Interview-Preparation/tasks/tx-order-create/`.
 
 **Where:** `backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java:21` (class-level `@Transactional`), `:32-33` (`create` → `productClient.fetchProduct`)
 
