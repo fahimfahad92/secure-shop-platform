@@ -114,12 +114,7 @@ public class OrderService {
         try {
             product = productClient.fetchProduct(order.getProductId());
         } catch (ProductNotFoundException ex) {
-            log.warn(
-                    "Order {} of {}: quantity change refused, product {} no longer exists",
-                    id,
-                    userSub,
-                    order.getProductId());
-            throw new ProductNoLongerAvailableException(order.getProductId());
+            throw rejectProductRemoved(userSub, order, "change the quantity of");
         }
         if (product.stock() < request.quantity()) {
             throw new InsufficientStockException(
@@ -139,8 +134,26 @@ public class OrderService {
                 current -> refuse(current, "change the quantity of"));
     }
 
-    /** {@code PENDING} → {@code CONFIRMED}. Confirming a confirmed order changes nothing. */
+    /**
+     * {@code PENDING} → {@code CONFIRMED}. Confirming a confirmed order changes nothing and makes
+     * no Product call. Before confirming, Product Service is asked whether the product still exists
+     * (existence only; stock is checked at create and {@code PUT}): a removed product rejects the
+     * order instead. No connection is held during the call.
+     */
     public Order confirm(String userSub, Long id) {
+        Order order = getById(userSub, id);
+        if (order.getStatus() == OrderStatus.CONFIRMED) {
+            return order;
+        }
+        if (order.getStatus() != OrderStatus.PENDING) {
+            throw refuse(order, "confirm");
+        }
+        try {
+            productClient.fetchProduct(order.getProductId());
+        } catch (ProductNotFoundException ex) {
+            throw rejectProductRemoved(userSub, order, "confirm");
+        }
+        // 0 rows: the order was cancelled while Product Service was answering.
         return transition(
                 userSub,
                 id,
@@ -198,6 +211,32 @@ public class OrderService {
             throw refusal.apply(current);
         }
         return current;
+    }
+
+    /**
+     * The order's product has been removed from the catalog: {@code PENDING} → {@code REJECTED},
+     * with a {@code CODE: message} reason (ADR-0015, ADR-0016). Returns the {@code 409} to throw.
+     * If the order changed status meanwhile (e.g. a cancel), the refusal for that status is thrown
+     * instead.
+     */
+    private ProductNoLongerAvailableException rejectProductRemoved(
+            String userSub, Order order, String action) {
+        Long id = order.getId();
+        Long productId = order.getProductId();
+        String reason = "PRODUCT_REMOVED: Product " + productId + " is no longer available";
+        transition(
+                userSub,
+                id,
+                () -> orderRepository.reject(id, userSub, reason, clock.instant()),
+                OrderStatus.REJECTED,
+                current -> refuse(current, action));
+        log.warn(
+                "Order {} of {}: {} refused, product {} no longer exists; order rejected",
+                id,
+                userSub,
+                action,
+                productId);
+        return new ProductNoLongerAvailableException(productId, id);
     }
 
     private OrderStateConflictException cancelWindowClosed(Order order) {

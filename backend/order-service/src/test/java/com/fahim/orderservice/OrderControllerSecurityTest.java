@@ -133,6 +133,18 @@ class OrderControllerSecurityTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void confirm_userRoleButNoScope_returns403() throws Exception {
+        mockMvc.perform(post("/orders/1/confirm").with(jwt().authorities(USER_ROLE)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cancel_writeScopeButNoUserRole_returns403() throws Exception {
+        mockMvc.perform(post("/orders/1/cancel").with(jwt().authorities(ORDERS_WRITE)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void createOrder_withWriteScopeButNoUserRole_returns403() throws Exception {
         mockMvc.perform(
                         post("/orders")

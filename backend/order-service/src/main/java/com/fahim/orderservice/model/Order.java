@@ -55,6 +55,14 @@ public class Order {
     private Instant statusChangedAt;
 
     /**
+     * Why the order was {@link OrderStatus#REJECTED}, as {@code CODE: message} (e.g. {@code
+     * PRODUCT_REMOVED: Product 7 is no longer available}). {@code null} for every other status. Set
+     * only by {@code OrderRepository.reject}.
+     */
+    @Column(length = 500)
+    private String failureReason;
+
+    /**
      * A placed order: priced from the catalog (ADR-0005) and {@code PENDING}. It is created only
      * after Product Service has answered and the stock check passed, so every row is priced
      * (ADR-0015, order create). All three timestamps come from the caller's {@code Clock}.
@@ -145,5 +153,9 @@ public class Order {
 
     public Instant getStatusChangedAt() {
         return statusChangedAt;
+    }
+
+    public String getFailureReason() {
+        return failureReason;
     }
 }

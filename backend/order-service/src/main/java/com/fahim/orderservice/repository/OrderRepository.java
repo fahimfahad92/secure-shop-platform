@@ -83,4 +83,21 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             @Param("userSub") String userSub,
             @Param("now") Instant now,
             @Param("cutoff") Instant cutoff);
+
+    /** {@code PENDING} → {@code REJECTED} with a reason: the order's product was removed. */
+    @Modifying
+    @Transactional
+    @Query(
+            """
+            UPDATE Order o
+               SET o.status = com.fahim.orderservice.model.OrderStatus.REJECTED,
+                   o.failureReason = :reason, o.statusChangedAt = :now, o.updatedAt = :now
+             WHERE o.id = :id AND o.userSub = :userSub
+               AND o.status = com.fahim.orderservice.model.OrderStatus.PENDING
+            """)
+    int reject(
+            @Param("id") Long id,
+            @Param("userSub") String userSub,
+            @Param("reason") String reason,
+            @Param("now") Instant now);
 }

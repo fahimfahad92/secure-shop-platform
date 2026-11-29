@@ -224,14 +224,22 @@ class OrderServiceTest {
                 .updateQuantity(anyLong(), anyString(), anyInt(), any(), any());
     }
 
+    private static final String PRODUCT_REMOVED =
+            "PRODUCT_REMOVED: Product 7 is no longer available";
+
     @Test
-    void update_productGone_throwsProductNoLongerAvailable() {
+    void update_productGone_rejectsAndThrows() {
         when(orderRepository.findByIdAndUserSub(1L, SUB))
-                .thenReturn(Optional.of(order(OrderStatus.PENDING)));
+                .thenReturn(
+                        Optional.of(order(OrderStatus.PENDING)),
+                        Optional.of(order(OrderStatus.REJECTED)));
         when(productClient.fetchProduct(7L)).thenThrow(new ProductNotFoundException(7L));
+        when(orderRepository.reject(1L, SUB, PRODUCT_REMOVED, NOW)).thenReturn(1);
 
         assertThatThrownBy(() -> orderService.update(SUB, 1L, new UpdateOrderRequest(5)))
-                .isInstanceOf(ProductNoLongerAvailableException.class);
+                .isInstanceOf(ProductNoLongerAvailableException.class)
+                .hasMessageContaining("order 1 has been rejected");
+        verify(orderRepository).reject(1L, SUB, PRODUCT_REMOVED, NOW);
         verify(orderRepository, never())
                 .updateQuantity(anyLong(), anyString(), anyInt(), any(), any());
     }
@@ -276,28 +284,55 @@ class OrderServiceTest {
     }
 
     @Test
-    void confirm_pending_confirms() {
+    void confirm_pending_checksProductAndConfirms() {
+        when(orderRepository.findByIdAndUserSub(1L, SUB))
+                .thenReturn(
+                        Optional.of(order(OrderStatus.PENDING)),
+                        Optional.of(order(OrderStatus.CONFIRMED)));
+        when(productClient.fetchProduct(7L)).thenReturn(product("10.00", 10));
         when(orderRepository.confirm(1L, SUB, NOW)).thenReturn(1);
-        when(orderRepository.findByIdAndUserSub(1L, SUB))
-                .thenReturn(Optional.of(order(OrderStatus.CONFIRMED)));
 
         assertThat(orderService.confirm(SUB, 1L).getStatus()).isEqualTo(OrderStatus.CONFIRMED);
     }
 
     @Test
-    void confirm_alreadyConfirmed_isIdempotent() {
-        when(orderRepository.confirm(1L, SUB, NOW)).thenReturn(0);
+    void confirm_alreadyConfirmed_isIdempotentWithoutCallingProduct() {
         when(orderRepository.findByIdAndUserSub(1L, SUB))
                 .thenReturn(Optional.of(order(OrderStatus.CONFIRMED)));
 
         assertThat(orderService.confirm(SUB, 1L).getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        verify(productClient, never()).fetchProduct(anyLong());
+        verify(orderRepository, never()).confirm(anyLong(), anyString(), any());
     }
 
     @Test
-    void confirm_cancelled_throwsConflict() {
-        when(orderRepository.confirm(1L, SUB, NOW)).thenReturn(0);
+    void confirm_cancelled_throwsConflictWithoutCallingProduct() {
         when(orderRepository.findByIdAndUserSub(1L, SUB))
                 .thenReturn(Optional.of(order(OrderStatus.CANCELLED)));
+
+        assertThatThrownBy(() -> orderService.confirm(SUB, 1L))
+                .isInstanceOf(OrderStateConflictException.class)
+                .hasMessageContaining("CANCELLED");
+        verify(productClient, never()).fetchProduct(anyLong());
+    }
+
+    @Test
+    void confirm_notFound_throws() {
+        when(orderRepository.findByIdAndUserSub(1L, SUB)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> orderService.confirm(SUB, 1L))
+                .isInstanceOf(OrderNotFoundException.class);
+        verify(productClient, never()).fetchProduct(anyLong());
+    }
+
+    @Test
+    void confirm_cancelledDuringProductCall_throwsConflict() {
+        when(orderRepository.findByIdAndUserSub(1L, SUB))
+                .thenReturn(
+                        Optional.of(order(OrderStatus.PENDING)),
+                        Optional.of(order(OrderStatus.CANCELLED)));
+        when(productClient.fetchProduct(7L)).thenReturn(product("10.00", 10));
+        when(orderRepository.confirm(1L, SUB, NOW)).thenReturn(0);
 
         assertThatThrownBy(() -> orderService.confirm(SUB, 1L))
                 .isInstanceOf(OrderStateConflictException.class)
@@ -305,12 +340,31 @@ class OrderServiceTest {
     }
 
     @Test
-    void confirm_notFound_throws() {
-        when(orderRepository.confirm(1L, SUB, NOW)).thenReturn(0);
-        when(orderRepository.findByIdAndUserSub(1L, SUB)).thenReturn(Optional.empty());
+    void confirm_productGone_rejectsAndThrows() {
+        when(orderRepository.findByIdAndUserSub(1L, SUB))
+                .thenReturn(
+                        Optional.of(order(OrderStatus.PENDING)),
+                        Optional.of(order(OrderStatus.REJECTED)));
+        when(productClient.fetchProduct(7L)).thenThrow(new ProductNotFoundException(7L));
+        when(orderRepository.reject(1L, SUB, PRODUCT_REMOVED, NOW)).thenReturn(1);
 
         assertThatThrownBy(() -> orderService.confirm(SUB, 1L))
-                .isInstanceOf(OrderNotFoundException.class);
+                .isInstanceOf(ProductNoLongerAvailableException.class)
+                .hasMessageContaining("order 1 has been rejected");
+        verify(orderRepository, never()).confirm(anyLong(), anyString(), any());
+    }
+
+    @Test
+    void confirm_productServiceDown_throwsAndWritesNothing() {
+        when(orderRepository.findByIdAndUserSub(1L, SUB))
+                .thenReturn(Optional.of(order(OrderStatus.PENDING)));
+        when(productClient.fetchProduct(7L))
+                .thenThrow(new ProductServiceUnavailableException(7L, new RuntimeException()));
+
+        assertThatThrownBy(() -> orderService.confirm(SUB, 1L))
+                .isInstanceOf(ProductServiceUnavailableException.class);
+        verify(orderRepository, never()).confirm(anyLong(), anyString(), any());
+        verify(orderRepository, never()).reject(anyLong(), anyString(), anyString(), any());
     }
 
     @Test
