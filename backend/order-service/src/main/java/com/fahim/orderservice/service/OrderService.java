@@ -17,6 +17,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.IntSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -110,25 +112,25 @@ public class OrderService {
 
         BigDecimal totalPrice =
                 order.getUnitPrice().multiply(BigDecimal.valueOf(request.quantity()));
-        int changed =
-                orderRepository.updateQuantity(
-                        id, userSub, request.quantity(), totalPrice, clock.instant());
-        Order current = getById(userSub, id);
-        if (changed == 0) {
-            // The status changed while Product Service was answering (e.g. a cancel).
-            throw refuse(current, "change the quantity of");
-        }
-        return current;
+        // 0 rows: the status changed while Product Service was answering (e.g. a cancel).
+        return transition(
+                userSub,
+                id,
+                () ->
+                        orderRepository.updateQuantity(
+                                id, userSub, request.quantity(), totalPrice, clock.instant()),
+                null,
+                current -> refuse(current, "change the quantity of"));
     }
 
     /** {@code PENDING} → {@code CONFIRMED}. Confirming a confirmed order changes nothing. */
     public Order confirm(String userSub, Long id) {
-        int changed = orderRepository.confirm(id, userSub, clock.instant());
-        Order current = getById(userSub, id);
-        if (changed == 0 && current.getStatus() != OrderStatus.CONFIRMED) {
-            throw refuse(current, "confirm");
-        }
-        return current;
+        return transition(
+                userSub,
+                id,
+                () -> orderRepository.confirm(id, userSub, clock.instant()),
+                OrderStatus.CONFIRMED,
+                current -> refuse(current, "confirm"));
     }
 
     /**
@@ -138,28 +140,59 @@ public class OrderService {
      */
     public Order cancel(String userSub, Long id) {
         Instant now = clock.instant();
-        int changed =
-                orderRepository.cancel(id, userSub, now, now.minus(properties.cancelWindow()));
-        Order current = getById(userSub, id);
-        if (changed == 0 && current.getStatus() != OrderStatus.CANCELLED) {
-            if (current.getStatus() == OrderStatus.CONFIRMED) {
-                log.warn("Order {} of {}: cancel refused, window closed", id, userSub);
-                throw new OrderStateConflictException(
-                        "Order "
-                                + id
-                                + " was confirmed more than "
-                                + properties.cancelWindow().toMinutes()
-                                + " minutes ago and can no longer be cancelled");
-            }
-            throw refuse(current, "cancel");
-        }
-        return current;
+        return transition(
+                userSub,
+                id,
+                () ->
+                        orderRepository.cancel(
+                                id, userSub, now, now.minus(properties.cancelWindow())),
+                OrderStatus.CANCELLED,
+                current ->
+                        current.getStatus() == OrderStatus.CONFIRMED
+                                ? cancelWindowClosed(current)
+                                : refuse(current, "cancel"));
     }
 
     @Transactional
     public void delete(String userSub, Long id) {
         Order order = getById(userSub, id);
         orderRepository.delete(order);
+    }
+
+    /**
+     * Runs one conditional update from {@link OrderRepository} and re-reads the order (ADR-0016):
+     *
+     * <ul>
+     *   <li>the order is absent or another user's: {@code 404}, from {@link #getById};
+     *   <li>a row changed, or none did because the order is already in {@code alreadyDone}: the
+     *       order as it is now ({@code alreadyDone} is {@code null} when repeating the action is
+     *       not a no-op, as for a quantity change);
+     *   <li>otherwise: the exception {@code refusal} builds from the current order, a {@code 409}.
+     * </ul>
+     */
+    private Order transition(
+            String userSub,
+            Long id,
+            IntSupplier change,
+            OrderStatus alreadyDone,
+            Function<Order, OrderStateConflictException> refusal) {
+        int changed = change.getAsInt();
+        Order current = getById(userSub, id);
+        if (changed == 0 && current.getStatus() != alreadyDone) {
+            throw refusal.apply(current);
+        }
+        return current;
+    }
+
+    private OrderStateConflictException cancelWindowClosed(Order order) {
+        log.warn(
+                "Order {} of {}: cancel refused, window closed", order.getId(), order.getUserSub());
+        return new OrderStateConflictException(
+                "Order "
+                        + order.getId()
+                        + " was confirmed more than "
+                        + properties.cancelWindow().toMinutes()
+                        + " minutes ago and can no longer be cancelled");
     }
 
     private static OrderStateConflictException refuse(Order order, String action) {
