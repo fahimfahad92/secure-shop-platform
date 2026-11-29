@@ -13,7 +13,8 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 - Scheduled: originally all in **step 2**. **Re-planned 2026-11-29:** step 2 keeps only what later steps build on; the rest moves to **step 7 (cleanup)**, done in one go before **step 8 (Spring Boot 4 / Java 25)**. The `Scheduled` column is the step each finding lands in:
   - **Step 2:** #2 + #22 + the order part of #30 (`tx-order-create`), a freeze-list ArchUnit rule from `tx-99` (no new `@Transactional`), #18 + #19 (fail-open defaults and wildcard matchers, before steps 5 and 6 add endpoints)
   - **Step 3:** #14 (part of the pipeline). **Step 4:** #5, #6 (secrets and DB least privilege)
-  - **Step 6a, before any UI code:** API contract changes #3, #7, #8, #33, #34, and #35 (before step 6e's payment-driven status)
+  - **Step 6a, before any UI code:** API contract changes #3, #7, #8, #33, #34, #36, and #35 (before step 6e's payment-driven status)
+  - **Step 6c:** #37 (circuit breaker on Product calls), #38 (failed-create metric instead of a stack per attempt)
   - **Step 7:** everything else, test gaps (#15, #16, #17, #20, #23, #24, #25) first, as the safety net for step 8; the remaining `tx-*` method tasks and the full `tx-99` ban close #30
   - **Step 8:** #32 (the Testcontainers override goes with the Boot upgrade)
 - Plan: `Interview-Preparation/project-ideas/README.md` → Build Sequence
@@ -26,7 +27,7 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 | # | Severity | Rule | Title | Service | Scheduled | Status |
 |---|---|---|---|---|---|---|
 | 1 | MAJOR | GEN-DES-05 | [Profile delete can't roll back](001-profile-delete-cant-roll-back.md) | user-service | Step 7 | Open |
-| 2 | MAJOR | SB-JPA-02 | [HTTP call inside DB transaction](002-http-call-inside-db-transaction.md) | order-service | Step 2 | Open |
+| 2 | MAJOR | SB-JPA-02 | [HTTP call inside DB transaction](done/002-http-call-inside-db-transaction.md) | order-service | Step 2 | Done 2026-11-29 (`67931e6`) |
 | 3 | MAJOR | SB-JPA-05 | [Unpaginated list endpoints](003-unpaginated-list-endpoints.md) | product, order | Step 6a | Open |
 | 4 | MINOR | SB-CFG-08 | [`open-in-view` not disabled](done/004-open-in-view-not-disabled.md) | order, product, user | Step 2 | Done 2026-11-14 (`97b7dca`) |
 | 5 | MINOR | GEN-OTHER | [`show-sql=true` in base config](005-show-sql-true-in-base-config.md) | order, product, user | Step 4 | Open |
@@ -46,7 +47,7 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 | 19 | MINOR | SB-SEC | [Wildcard matchers on permissive rules (ADR-0003)](019-wildcard-matchers-on-permissive-rules-adr.md) | product, order, gateway | Step 2 | Open |
 | 20 | MINOR | GEN-TEST-01 | [No route-manifest or cross-user ownership test (ADR-0003)](020-no-route-manifest-or-cross-user.md) | order, product, user | Step 7 | Open |
 | 21 | MINOR | SB-SEC | [Unscoped `JpaRepository` methods on owner-scoped repositories (ADR-0004)](021-unscoped-jparepository-methods-on-owner-scoped.md) | order, user | Step 7 | Open |
-| 22 | MINOR | SB-SEC | [Order Service trusts Product Service's reply unchecked (ADR-0009, T38)](022-order-service-trusts-product-services-reply.md) | order-service | Step 2 | Open |
+| 22 | MINOR | SB-SEC | [Order Service trusts Product Service's reply unchecked (ADR-0009, T38)](done/022-order-service-trusts-product-services-reply.md) | order-service | Step 2 | Done 2026-11-29 (`67931e6`) |
 | 23 | MINOR | GEN-TEST-01 | [Dev-login guard has no ArchUnit rule and no startup-failure test (ADR-0010)](023-dev-login-guard-has-no-archunit.md) | gateway | Step 7 | Open |
 | 24 | MINOR | GEN-TEST-01 | [Realm facts the ADRs rely on are checked by inspection only (ADR-0011, ADR-0006)](024-realm-facts-adrs-rely-on-are.md) | realm | Step 7 | Open |
 | 25 | MINOR | GEN-TEST-01 | [No context-level startup test for a missing secret (ADR-0007)](025-no-context-level-startup-test-missing.md) | gateway, user | Step 7 | Open |
@@ -60,5 +61,8 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 | 33 | MINOR | GEN-OBS | [No correlation ID in error responses: a generic client error can't be matched to its log line](033-no-correlation-id-in-error-responses.md) | order, product, user, gateway | Step 6a | Open |
 | 34 | MINOR | SB-API | [`POST /orders` has no idempotency key: a client retry after a lost response places a second order](034-post-orders-has-no-idempotency-key.md) | order, gateway | Step 6a | Open |
 | 35 | MINOR | GEN-SMELL-14 | [`Order.setStatus` lets code bypass the status actions (ADR-0016)](035-order-setstatus-bypasses-status-actions.md) | order-service | Step 6a | Open |
+| 36 | MINOR | SB-API-03 | [An invalid Product reply's detail is sent to the client](036-invalid-product-reply-detail-sent-to-client.md) | order-service | Step 6a | Open |
+| 37 | SUGGESTION | SB-IO-08 | [Product calls hold a request thread up to 5 s, with no circuit breaker](037-product-calls-hold-request-threads-no-breaker.md) | order-service | Step 6c | Open |
+| 38 | SUGGESTION | GEN-OBS-03 | [One ERROR stack trace per failed order create during a Product outage](038-error-stack-per-failed-create-in-outage.md) | order-service | Step 6c | Open |
 
 Suggested order: superseded 2026-11-29 by the `Scheduled` column (see Scheduled above); within step 7 the order below still applies. Previous note (changed 2026-11-14: #4 + #29 moved first, so the #30 ADR has its precondition and its check in place): ~~4 + 29 (config)~~ done → 30 (ADR first: it sets the direction for 1, 2, 22) → 1 → 2 + 22 (both in `OrderService.create` and the Product call), 3 → 5, 6 → 7, 8 → 9, 10, 12 → 11, 13 → tests 15, 16, 17, 23, 25 → realm 24 + 26 → 18, 19, 20, 21 → docs 27, 28 (design calls; 14 belongs to project #04).

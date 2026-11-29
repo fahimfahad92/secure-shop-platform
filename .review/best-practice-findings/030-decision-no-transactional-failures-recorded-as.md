@@ -38,4 +38,6 @@
 
 **Progress (2026-11-28, `tx-order-update`):** `OrderService.update` has no `@Transactional`. It and the new `confirm` / `cancel` are each one conditional `@Modifying` update in `OrderRepository` (that call's own transaction, as for `save()`), re-reading the order when 0 rows change. No connection is held during the Product stock check. [ADR-0016](../../docs/adr/0016-order-status-changes-only-through-actions.md) (`Proposed`, 8/10), commits `80b9880`…`3f03998`. Still Open: 13 method tasks and `tx-99` remain.
 
+**Progress (2026-11-29, `tx-order-create`):** `OrderService.create` has no `@Transactional` (PR #16, `633e8cf`…`6d3560d`). Fahim chose to insert the order only after the Product call (ADR-0015 revised: a failed create is logged, not stored; no `CREATING`, prices stay `NOT NULL`). `REJECTED` + `failure_reason` for an order whose product was removed (ADR-0016). Still Open: 12 method tasks and `tx-99` remain (`tx-99` part 1 in step 2, the rest in step 7).
+
 **When done:** ADR in `docs/adr/`; mark it `Done`; #1 and #2 reference the ADR.

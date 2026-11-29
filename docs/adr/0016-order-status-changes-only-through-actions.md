@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Proposed |
-| Date | 2026-11-22 |
+| Date | 2026-11-22, updated 2026-11-29 (`REJECTED` for a removed product; confirm checks the product) |
 | Category | architecture |
 | Impact | normal |
 | Deciders | Fahim |
@@ -16,7 +16,7 @@
 
 `PUT /orders/{id}` takes `{"quantity": n, "status": "…"}`, and `OrderService.update` applies both: `setStatus(request.status())`, `setQuantity`, `save`. Any status the owner sends is accepted, in any direction: a `CANCELLED` order can be set back to `PENDING`, and an owner can mark their own order `CONFIRMED`. The quantity change doesn't ask Product Service, so 2 can become 1000 with no stock check. Both are T15 (`docs/threat-model/risk-register.md`), and both were listed as known gaps (`docs/architecture.md` → Next plans, `docs/services/order-service.md`).
 
-[0015](0015-no-transactional-failures-recorded-as-state.md) makes the status field riskier. It adds system-owned values (`CREATING` in flight, `FAILED` and `REJECTED` as terminal outcomes) that no client may set or leave. A request field that carries a status would need a growing list of forbidden values.
+[0015](0015-no-transactional-failures-recorded-as-state.md) makes the status field riskier. It adds system-owned values (since its 2026-11-29 revision, for orders: `REJECTED`, a terminal outcome) that no client may set or leave. A request field that carries a status would need a growing list of forbidden values.
 
 0015 also removes `@Transactional`, so a read-modify-save is no longer protected even by a transaction. `save()` on a detached entity merges every column, including the `status` read earlier. The quantity change now calls Product Service (up to 5 s) between the read and the write. A cancel from another tab in that window would be overwritten, and the order written back as `PENDING`.
 
@@ -47,25 +47,27 @@ How should a client change an order's status and quantity, and how is each chang
 
 | From | `PUT` (quantity) | `POST …/confirm` | `POST …/cancel` |
 |---|---|---|---|
-| `PENDING` | ✅ stock re-checked: 409 not enough stock; 409 product gone; 503 Product down | → `CONFIRMED` | → `CANCELLED` |
+| `PENDING` | ✅ stock re-checked: 409 not enough stock; product gone → `REJECTED`, 409; 503 Product down | product checked: → `CONFIRMED`; product gone → `REJECTED`, 409; 503 Product down | → `CANCELLED` |
 | `CONFIRMED` | 409 | 200, unchanged | → `CANCELLED` within `orders.cancel-window` (30 min) of confirmation; after that 409 |
 | `CANCELLED` | 409 | 409 | 200, unchanged |
-| `CREATING`, `FAILED`, `REJECTED` (0015) | 409 | 409 | 409 |
+| `REJECTED` (0015, system-owned, terminal) | 409 | 409 | 409 |
 
-- **Every change is a conditional update** in `OrderRepository`: `updateQuantity`, `confirm`, `cancel`. Each is one `UPDATE … WHERE id AND user_sub AND <allowed status>` (the window is `status_changed_at > now − window`). The `WHERE` is the check, so the transition is atomic.
+- **Every change is a conditional update** in `OrderRepository`: `updateQuantity`, `confirm`, `cancel`, `reject`. Each is one `UPDATE … WHERE id AND user_sub AND <allowed status>` (the window is `status_changed_at > now − window`). The `WHERE` is the check, so the transition is atomic.
 - **These repository methods carry their own `@Transactional`.** `@Modifying` queries need one, and it is 0015's "each repository call commits on its own". Services and controllers carry none.
 - **When no row changed**, the service re-reads the order:
   - absent → 404, the same as another user's order;
   - already in the target state → 200;
   - otherwise → 409, with a message naming the state, plus a WARN log line (order id, `sub`, action, status).
-- **`PUT` keeps the creation price.** Product Service is asked only for stock. A product deleted since the order was placed → 409 "product no longer available".
+- **`PUT` keeps the creation price.** Product Service is asked only for stock.
+- **A product removed from the catalog rejects the order.** `PUT` or confirm on a `PENDING` order whose product Product Service no longer knows (404): `PENDING` → `REJECTED` through `reject`, with `failure_reason` `PRODUCT_REMOVED: Product N is no longer available`, and 409 "Product N is no longer available; order M has been rejected". A concurrent cancel wins: the conditional `reject` matches no row, and the refusal names the current status.
+- **Confirm checks the product first,** existence only (stock is checked at create and `PUT`, and reserved only in step 5). An already confirmed order returns at once without a Product call. Product Service down or a bad reply → 503, nothing written. No connection is held during the call (0015).
 - **Every status change sets `status_changed_at`.** The cancel window and 0015's stuck-row query both read it.
 - **Request bodies reject unknown fields** (`fail-on-unknown-properties=true`), so an older client's `"status"` gets 400, not a silent 200. The Product Service response type stays tolerant.
 - **The owner triggers confirm and cancel** until payment exists.
 
 ## One-minute answer
 
-A client can't set an order's status. It asks to confirm or cancel, and each action is one conditional `UPDATE … WHERE status = <allowed>`, so an illegal transition can't be sent at all, and system states like `FAILED` can never be left. We chose this over validating a status field because the field would need a growing deny-list, and without a transaction, a read-then-save could overwrite a concurrent cancel during the 5-second stock check. The cost is one endpoint per transition, and an owner can still confirm their own order until payment exists.
+A client can't set an order's status. It asks to confirm or cancel, and each action is one conditional `UPDATE … WHERE status = <allowed>`, so an illegal transition can't be sent at all, and a system state like `REJECTED` can never be left. We chose this over validating a status field because the field would need a growing deny-list, and without a transaction, a read-then-save could overwrite a concurrent cancel during the 5-second stock check. The cost is one endpoint per transition, and an owner can still confirm their own order until payment exists.
 
 ## Consequences
 
@@ -80,9 +82,10 @@ A client can't set an order's status. It asks to confirm or cancel, and each act
 ### Negative (residual risk)
 
 - **An owner can confirm their own order.** Confirm means nothing without payment yet. That's residual T15, until payment.
-- **The allowed source states live in JPQL** in three queries, not in one Java transition table. A new transition means a new query and endpoint. Tests per transition are the guard.
+- **The allowed source states live in JPQL** in four queries, not in one Java transition table. A new transition means a new query and endpoint. Tests per transition are the guard.
 - **API break:** `PUT` no longer accepts `status`. Strict JSON may reject fields a future client adds without coordination. The only clients today are Postman and tests.
 - **Bulk updates skip entity callbacks.** `updatedAt` and `statusChangedAt` are set in each query, and a test checks them.
+- **Confirm now waits on Product Service** (up to 5 s), as `PUT` does: a request thread is held, not a connection. No circuit breaker yet (#37, step 6c).
 - **The stock check on `PUT` is a check, not a reservation.** Stock can still be oversold between the check and a parallel order (`architecture.md` → Next plans, #03).
 - **`DELETE /orders/{id}` still erases orders,** including cancelled ones whose history 0015 wants kept. That's `tx-order-delete`'s decision.
 
@@ -98,14 +101,17 @@ A client can't set an order's status. It asks to confirm or cancel, and each act
   - `put_aboveStock_returns409`
   - `put_whileCancelledDuringProductCall_staysCancelled` (the race this ADR closes)
   - `confirm_anotherUsersOrder_returns404`
-  - `statusChangedAt_isSetOnCreateAndOnEachTransition`
-- `OrderServiceTest`: `update_*`, `confirm_*`, `cancel_*` (the stock check, the creation price kept, the cutoff passed, idempotency, 0-row re-reads).
-- `OrderControllerSecurityTest`: `confirm_noToken_returns401`, `cancel_noToken_returns401`, `confirm_readScopeOnly_returns403`, `cancel_readScopeOnly_returns403`.
-- Refusals of `CREATING` / `FAILED` / `REJECTED`: tested in `tx-order-create`, where those values are added. No conditional update has them as a source state.
+  - `statusChangedAt_isSetOnCreateAndOnEachTransition` (exact timestamps from a controllable test clock since PR #16)
+  - `put_productRemoved_rejectsOrderAndReturns409`, `confirm_productRemoved_rejectsOrderAndReturns409`
+  - `confirm_productServiceDown_returns503AndStaysPending`, `confirm_confirmedOrder_doesNotCallProduct`
+  - `rejectedOrder_putConfirmCancel_eachReturn409` (system-owned and terminal)
+- `OrderServiceTest`: `update_*`, `confirm_*`, `cancel_*` (the stock check, the creation price kept, the cutoff passed, idempotency, 0-row re-reads, `update_productGone_rejectsAndThrows`, `confirm_productGone_rejectsAndThrows`, `confirm_cancelledDuringProductCall_throwsConflict`).
+- `OrderControllerSecurityTest`: `confirm_noToken_returns401`, `cancel_noToken_returns401`, `confirm_readScopeOnly_returns403`, `cancel_readScopeOnly_returns403`, `confirm_userRoleButNoScope_returns403`, `cancel_writeScopeButNoUserRole_returns403`.
+- `OrderSchemaTest`: `insert_rejectedWithReason_isAllowed`, `insert_unknownStatus_violatesCheck`.
 
 ## Migration path
 
-Done in one change: V3 (`status_changed_at`, backfilled from `updated_at`), the endpoints, the queries, the docs and Postman. To reverse: restore `status` in `UpdateOrderRequest` and `setStatus` in `update`. V3 can stay.
+Done in one change (PR #12): V3 (`status_changed_at`, backfilled from `updated_at`), the endpoints, the queries, the docs and Postman. `REJECTED` followed in PR #16 (V5: the status `CHECK` and `failure_reason`). To reverse: restore `status` in `UpdateOrderRequest` and `setStatus` in `update`. V3 and V5 can stay.
 
 ## Revisit trigger
 

@@ -2,6 +2,13 @@
 
 One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
 
+## 2026-11-29 — Step 2: tx-order-create (#2, #22, #30, ADR-0015 revision)
+
+- **T18 → `Verified`.** `OrderService.create` has no `@Transactional`. It calls Product Service with no DB connection held and inserts the order only after a valid reply and a passing stock check (ADR-0015, order create, revised). Test: `CreateOrderConnectionTest.getOrders_whileCreateWaitsOnProduct_isServed`: pool of 1 and a blocked Product call; a parallel `GET /orders` got `503` before and gets `200` now. Residual 9 Medium: request threads are still held (#37, step 6c). Commits `633e8cf`…`6d3560d`, PR #16.
+- **T38:** control added, status unchanged (Open). The Product reply is validated (`ProductClientTest`) and prices have a `CHECK` (`OrderSchemaTest`). A forged, plausible price still passes, so no re-score.
+- **T16:** note for step 5 added. With the row inserted after the Product call, `reserve-stock` needs a release or an expiry when the `INSERT` fails after a reservation.
+- New system-owned order status `REJECTED` (product removed, ADR-0016); no new threat. Thirteen High.
+
 ## 2026-11-28 — Step 2: tx-order-update (#30, ADR-0016)
 
 - **T15 → `Verified`**, moved from step 6 to step 2 (#30 needed the status rules before `tx-order-create` adds system-owned statuses). `PUT /orders/{id}` takes the quantity only and re-checks stock; status changes only through `POST /orders/{id}/confirm` and `/cancel`, each a conditional `UPDATE … WHERE <allowed status>`; unknown request fields → 400. Commits `80b9880`…`3f03998` on `review-findings`. Tests: `OrderStatusTransitionsTest` (status field refused, above stock, confirmed order, concurrent cancel, closed cancel window). Residual 10 Medium: the owner still confirms their own order until payment exists (#01 v2).
