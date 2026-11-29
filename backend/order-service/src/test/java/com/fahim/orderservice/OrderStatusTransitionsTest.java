@@ -1,8 +1,14 @@
 package com.fahim.orderservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willReturn;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,6 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fahim.orderservice.client.ProductClient;
 import com.fahim.orderservice.client.ProductSnapshot;
+import com.fahim.orderservice.exception.ProductNotFoundException;
+import com.fahim.orderservice.exception.ProductServiceUnavailableException;
 import com.fahim.orderservice.model.Order;
 import com.fahim.orderservice.repository.OrderRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -23,8 +31,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +45,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
+@Import(TestClockConfig.class)
 class OrderStatusTransitionsTest extends AbstractIntegrationTest {
 
     private static final String OWNER = "11111111-1111-1111-1111-111111111111";
@@ -46,15 +55,16 @@ class OrderStatusTransitionsTest extends AbstractIntegrationTest {
 
     @Autowired private OrderRepository orderRepository;
 
-    @Autowired private JdbcTemplate jdbcTemplate;
-
     @Autowired private ObjectMapper objectMapper;
 
     @MockitoBean private ProductClient productClient;
 
+    @Autowired private MutableClock clock;
+
     @BeforeEach
     void setUp() {
         orderRepository.deleteAll();
+        clock.set(TestClockConfig.START);
         given(productClient.fetchProduct(anyLong()))
                 .willReturn(new ProductSnapshot(1L, "Keyboard", new BigDecimal("9.99"), 500));
     }
@@ -102,11 +112,8 @@ class OrderStatusTransitionsTest extends AbstractIntegrationTest {
     void cancel_confirmedOutsideWindow_returns409() throws Exception {
         long orderId = placeOrder();
         confirm(orderId);
-        // Confirmed 31 minutes ago: past orders.cancel-window (30 minutes).
-        jdbcTemplate.update(
-                "UPDATE order_schema.orders SET status_changed_at = now() - interval '31 minutes'"
-                        + " WHERE id = ?",
-                orderId);
+        // 31 minutes later: past orders.cancel-window (30 minutes), on the app's own clock.
+        clock.advance(Duration.ofMinutes(31));
 
         mockMvc.perform(as(post("/orders/" + orderId + "/cancel"), OWNER))
                 .andExpect(status().isConflict());
@@ -225,16 +232,109 @@ class OrderStatusTransitionsTest extends AbstractIntegrationTest {
     @Test
     void statusChangedAt_isSetOnCreateAndOnEachTransition() throws Exception {
         long orderId = placeOrder();
-        Instant created = orderRepository.findById(orderId).orElseThrow().getStatusChangedAt();
-        assertThat(created).isNotNull();
+        Order created = orderRepository.findById(orderId).orElseThrow();
+        assertThat(created.getStatusChangedAt()).isEqualTo(TestClockConfig.START);
+        assertThat(created.getCreatedAt()).isEqualTo(TestClockConfig.START);
 
+        clock.advance(Duration.ofMinutes(1));
         confirm(orderId);
-        Instant confirmed = orderRepository.findById(orderId).orElseThrow().getStatusChangedAt();
-        assertThat(confirmed).isAfterOrEqualTo(created);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatusChangedAt())
+                .isEqualTo(clock.instant());
 
+        clock.advance(Duration.ofMinutes(1));
         mockMvc.perform(as(post("/orders/" + orderId + "/cancel"), OWNER))
                 .andExpect(status().isOk());
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatusChangedAt())
-                .isAfterOrEqualTo(confirmed);
+                .isEqualTo(clock.instant());
+    }
+
+    // Product removed from the catalog after the order was placed (ADR-0016): the order ends
+    // REJECTED with a reason, and the caller gets 409.
+
+    private void productRemoved() {
+        willThrow(new ProductNotFoundException(1L)).given(productClient).fetchProduct(anyLong());
+    }
+
+    private void expectRejected(long orderId) throws Exception {
+        mockMvc.perform(as(get("/orders/" + orderId), OWNER))
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(
+                        jsonPath("$.failureReason")
+                                .value("PRODUCT_REMOVED: Product 1 is no longer available"));
+    }
+
+    @Test
+    void put_productRemoved_rejectsOrderAndReturns409() throws Exception {
+        long orderId = placeOrder();
+        productRemoved();
+
+        mockMvc.perform(
+                        as(put("/orders/" + orderId), OWNER)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"quantity\":3}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(containsString("has been rejected")));
+
+        expectRejected(orderId);
+    }
+
+    @Test
+    void confirm_productRemoved_rejectsOrderAndReturns409() throws Exception {
+        long orderId = placeOrder();
+        productRemoved();
+
+        mockMvc.perform(as(post("/orders/" + orderId + "/confirm"), OWNER))
+                .andExpect(status().isConflict());
+
+        expectRejected(orderId);
+    }
+
+    @Test
+    void confirm_productServiceDown_returns503AndStaysPending() throws Exception {
+        long orderId = placeOrder();
+        willThrow(new ProductServiceUnavailableException(1L, new RuntimeException("timed out")))
+                .given(productClient)
+                .fetchProduct(anyLong());
+
+        mockMvc.perform(as(post("/orders/" + orderId + "/confirm"), OWNER))
+                .andExpect(status().isServiceUnavailable());
+
+        mockMvc.perform(as(get("/orders/" + orderId), OWNER))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void rejectedOrder_putConfirmCancel_eachReturn409() throws Exception {
+        long orderId = placeOrder();
+        productRemoved();
+        mockMvc.perform(as(post("/orders/" + orderId + "/confirm"), OWNER))
+                .andExpect(status().isConflict());
+        // The product is back: a REJECTED order is still terminal (ADR-0015).
+        willReturn(new ProductSnapshot(1L, "Keyboard", new BigDecimal("9.99"), 500))
+                .given(productClient)
+                .fetchProduct(anyLong());
+
+        mockMvc.perform(
+                        as(put("/orders/" + orderId), OWNER)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"quantity\":3}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(as(post("/orders/" + orderId + "/confirm"), OWNER))
+                .andExpect(status().isConflict());
+        mockMvc.perform(as(post("/orders/" + orderId + "/cancel"), OWNER))
+                .andExpect(status().isConflict());
+
+        expectRejected(orderId);
+    }
+
+    @Test
+    void confirm_confirmedOrder_doesNotCallProduct() throws Exception {
+        long orderId = placeOrder();
+        confirm(orderId);
+        clearInvocations(productClient);
+
+        confirm(orderId);
+
+        verify(productClient, never()).fetchProduct(anyLong());
     }
 }

@@ -12,6 +12,7 @@ public record OrderResponse(
         BigDecimal unitPrice,
         BigDecimal totalPrice,
         OrderStatus status,
+        String failureReason,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -23,6 +24,7 @@ public record OrderResponse(
                 order.getUnitPrice(),
                 order.getTotalPrice(),
                 order.getStatus(),
+                order.getFailureReason(),
                 order.getCreatedAt(),
                 order.getUpdatedAt());
     }
