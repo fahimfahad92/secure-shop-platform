@@ -14,7 +14,7 @@
 **Why it matters:** generic client errors are only safe to keep if the server side stays easy to debug. Without a correlation ID, hiding the detail costs real support time. Found in the #31 interview drill (`Interview-Preparation/tasks/completed/db-failure-generic-error-log-levels/drill.md`, Q1).
 
 **Fix direction:**
-- Generate or accept a request ID at the Gateway (`X-Request-Id`, or the W3C `traceparent` trace ID once step 6 adds tracing) and forward it to the services.
+- Generate or accept a request ID at the Gateway (`X-Request-Id`, or the W3C `traceparent` trace ID once step 6c adds tracing) and forward it to the services.
 - Put it in the MDC so every log line carries it.
 - Return it in every error body, e.g. `instance` or a `traceId` extension in an RFC 9457 `ProblemDetail`.
 
