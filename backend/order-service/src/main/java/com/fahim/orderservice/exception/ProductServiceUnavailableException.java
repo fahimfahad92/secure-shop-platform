@@ -9,4 +9,9 @@ public class ProductServiceUnavailableException extends RuntimeException {
     public ProductServiceUnavailableException(Long productId, Throwable cause) {
         super("Product Service is unreachable while looking up product " + productId, cause);
     }
+
+    /** For subclasses with their own message, such as {@link InvalidProductReplyException}. */
+    protected ProductServiceUnavailableException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }

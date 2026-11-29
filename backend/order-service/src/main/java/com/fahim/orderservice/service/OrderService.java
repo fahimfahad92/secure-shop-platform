@@ -6,10 +6,12 @@ import com.fahim.orderservice.config.OrderProperties;
 import com.fahim.orderservice.dto.CreateOrderRequest;
 import com.fahim.orderservice.dto.UpdateOrderRequest;
 import com.fahim.orderservice.exception.InsufficientStockException;
+import com.fahim.orderservice.exception.InvalidProductReplyException;
 import com.fahim.orderservice.exception.OrderNotFoundException;
 import com.fahim.orderservice.exception.OrderStateConflictException;
 import com.fahim.orderservice.exception.ProductNoLongerAvailableException;
 import com.fahim.orderservice.exception.ProductNotFoundException;
+import com.fahim.orderservice.exception.ProductServiceUnavailableException;
 import com.fahim.orderservice.model.Order;
 import com.fahim.orderservice.model.OrderStatus;
 import com.fahim.orderservice.repository.OrderRepository;
@@ -54,21 +56,35 @@ public class OrderService {
         this.clock = clock;
     }
 
-    @Transactional
+    /**
+     * Product Service is called first, with no DB connection held (T18). The order row is inserted
+     * only when the product exists, its reply is valid and the stock is enough: a failed attempt
+     * writes nothing and is logged instead (ADR-0015, order create).
+     */
     public Order create(String userSub, CreateOrderRequest request) {
-        ProductSnapshot product = productClient.fetchProduct(request.productId());
-        if (product.stock() < request.quantity()) {
-            throw new InsufficientStockException(
-                    request.productId(), request.quantity(), product.stock());
+        Long productId = request.productId();
+        int quantity = request.quantity();
+        ProductSnapshot product;
+        try {
+            product = productClient.fetchProduct(productId);
+        } catch (ProductNotFoundException ex) {
+            logCreateRefused(userSub, productId, quantity, "PRODUCT_NOT_FOUND", ex);
+            throw ex;
+        } catch (InvalidProductReplyException ex) {
+            logCreateFailed(userSub, productId, quantity, "PRODUCT_REPLY_INVALID", ex);
+            throw ex;
+        } catch (ProductServiceUnavailableException ex) {
+            logCreateFailed(userSub, productId, quantity, "PRODUCT_UNAVAILABLE", ex);
+            throw ex;
         }
-
-        Order order = new Order();
-        order.setUserSub(userSub);
-        order.setProductId(product.id());
-        order.setQuantity(request.quantity());
-        order.setUnitPrice(product.price());
-        order.setTotalPrice(product.price().multiply(BigDecimal.valueOf(request.quantity())));
-        return orderRepository.save(order);
+        if (product.stock() < quantity) {
+            InsufficientStockException ex =
+                    new InsufficientStockException(productId, quantity, product.stock());
+            logCreateRefused(userSub, productId, quantity, "INSUFFICIENT_STOCK", ex);
+            throw ex;
+        }
+        return orderRepository.save(
+                Order.place(userSub, productId, quantity, product.price(), clock.instant()));
     }
 
     @Transactional(readOnly = true)
@@ -193,6 +209,32 @@ public class OrderService {
                         + " was confirmed more than "
                         + properties.cancelWindow().toMinutes()
                         + " minutes ago and can no longer be cancelled");
+    }
+
+    /** An expected business refusal: WARN, no stack trace. */
+    private static void logCreateRefused(
+            String userSub, Long productId, int quantity, String code, RuntimeException ex) {
+        log.warn(
+                "Order create for {} refused: {} (product {}, quantity {}, dependency"
+                        + " product-service): {}",
+                userSub,
+                code,
+                productId,
+                quantity,
+                ex.getMessage());
+    }
+
+    /** A dependency failure: ERROR with the cause's stack trace. */
+    private static void logCreateFailed(
+            String userSub, Long productId, int quantity, String code, RuntimeException ex) {
+        log.error(
+                "Order create for {} failed: {} (product {}, quantity {}, dependency"
+                        + " product-service)",
+                userSub,
+                code,
+                productId,
+                quantity,
+                ex);
     }
 
     private static OrderStateConflictException refuse(Order order, String action) {

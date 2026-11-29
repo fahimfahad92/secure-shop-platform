@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
@@ -55,15 +54,24 @@ public class Order {
     @Column(nullable = false)
     private Instant statusChangedAt;
 
-    @PrePersist
-    void onCreate() {
-        Instant now = Instant.now();
-        this.createdAt = now;
-        this.updatedAt = now;
-        this.statusChangedAt = now;
-        if (this.status == null) {
-            this.status = OrderStatus.PENDING;
-        }
+    /**
+     * A placed order: priced from the catalog (ADR-0005) and {@code PENDING}. It is created only
+     * after Product Service has answered and the stock check passed, so every row is priced
+     * (ADR-0015, order create). All three timestamps come from the caller's {@code Clock}.
+     */
+    public static Order place(
+            String userSub, Long productId, int quantity, BigDecimal unitPrice, Instant now) {
+        Order order = new Order();
+        order.userSub = userSub;
+        order.productId = productId;
+        order.quantity = quantity;
+        order.unitPrice = unitPrice;
+        order.totalPrice = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        order.status = OrderStatus.PENDING;
+        order.createdAt = now;
+        order.updatedAt = now;
+        order.statusChangedAt = now;
+        return order;
     }
 
     @PreUpdate

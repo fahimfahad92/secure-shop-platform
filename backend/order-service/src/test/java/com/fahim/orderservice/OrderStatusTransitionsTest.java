@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,6 +37,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
+@Import(TestClockConfig.class)
 class OrderStatusTransitionsTest extends AbstractIntegrationTest {
 
     private static final String OWNER = "11111111-1111-1111-1111-111111111111";
@@ -46,15 +47,16 @@ class OrderStatusTransitionsTest extends AbstractIntegrationTest {
 
     @Autowired private OrderRepository orderRepository;
 
-    @Autowired private JdbcTemplate jdbcTemplate;
-
     @Autowired private ObjectMapper objectMapper;
 
     @MockitoBean private ProductClient productClient;
 
+    @Autowired private MutableClock clock;
+
     @BeforeEach
     void setUp() {
         orderRepository.deleteAll();
+        clock.set(TestClockConfig.START);
         given(productClient.fetchProduct(anyLong()))
                 .willReturn(new ProductSnapshot(1L, "Keyboard", new BigDecimal("9.99"), 500));
     }
@@ -102,11 +104,8 @@ class OrderStatusTransitionsTest extends AbstractIntegrationTest {
     void cancel_confirmedOutsideWindow_returns409() throws Exception {
         long orderId = placeOrder();
         confirm(orderId);
-        // Confirmed 31 minutes ago: past orders.cancel-window (30 minutes).
-        jdbcTemplate.update(
-                "UPDATE order_schema.orders SET status_changed_at = now() - interval '31 minutes'"
-                        + " WHERE id = ?",
-                orderId);
+        // 31 minutes later: past orders.cancel-window (30 minutes), on the app's own clock.
+        clock.advance(Duration.ofMinutes(31));
 
         mockMvc.perform(as(post("/orders/" + orderId + "/cancel"), OWNER))
                 .andExpect(status().isConflict());
@@ -225,16 +224,19 @@ class OrderStatusTransitionsTest extends AbstractIntegrationTest {
     @Test
     void statusChangedAt_isSetOnCreateAndOnEachTransition() throws Exception {
         long orderId = placeOrder();
-        Instant created = orderRepository.findById(orderId).orElseThrow().getStatusChangedAt();
-        assertThat(created).isNotNull();
+        Order created = orderRepository.findById(orderId).orElseThrow();
+        assertThat(created.getStatusChangedAt()).isEqualTo(TestClockConfig.START);
+        assertThat(created.getCreatedAt()).isEqualTo(TestClockConfig.START);
 
+        clock.advance(Duration.ofMinutes(1));
         confirm(orderId);
-        Instant confirmed = orderRepository.findById(orderId).orElseThrow().getStatusChangedAt();
-        assertThat(confirmed).isAfterOrEqualTo(created);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatusChangedAt())
+                .isEqualTo(clock.instant());
 
+        clock.advance(Duration.ofMinutes(1));
         mockMvc.perform(as(post("/orders/" + orderId + "/cancel"), OWNER))
                 .andExpect(status().isOk());
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatusChangedAt())
-                .isAfterOrEqualTo(confirmed);
+                .isEqualTo(clock.instant());
     }
 }

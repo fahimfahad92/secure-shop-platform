@@ -118,6 +118,31 @@ class OrderServiceTest {
     }
 
     @Test
+    void create_stampsTimestampsFromTheClock() {
+        when(productClient.fetchProduct(1L))
+                .thenReturn(new ProductSnapshot(1L, "Keyboard", new BigDecimal("10.00"), 100));
+        when(orderRepository.save(any(Order.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order result = orderService.create(SUB, new CreateOrderRequest(1L, 3));
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(result.getCreatedAt()).isEqualTo(NOW);
+        assertThat(result.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(result.getStatusChangedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void create_productServiceDown_throwsAndPersistsNothing() {
+        when(productClient.fetchProduct(1L))
+                .thenThrow(new ProductServiceUnavailableException(1L, new RuntimeException()));
+
+        assertThatThrownBy(() -> orderService.create(SUB, new CreateOrderRequest(1L, 3)))
+                .isInstanceOf(ProductServiceUnavailableException.class);
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
     void create_unknownProduct_propagatesAndPersistsNothing() {
         when(productClient.fetchProduct(404L)).thenThrow(new ProductNotFoundException(404L));
 

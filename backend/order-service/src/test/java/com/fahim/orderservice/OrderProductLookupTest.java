@@ -1,5 +1,6 @@
 package com.fahim.orderservice;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
@@ -12,8 +13,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fahim.orderservice.client.ProductClient;
 import com.fahim.orderservice.client.ProductSnapshot;
+import com.fahim.orderservice.exception.InvalidProductReplyException;
 import com.fahim.orderservice.exception.ProductNotFoundException;
 import com.fahim.orderservice.exception.ProductServiceUnavailableException;
+import com.fahim.orderservice.repository.OrderRepository;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +36,8 @@ class OrderProductLookupTest extends AbstractIntegrationTest {
     @Autowired private MockMvc mockMvc;
 
     @MockitoBean private ProductClient productClient;
+
+    @Autowired private OrderRepository orderRepository;
 
     private MockHttpServletRequestBuilder createOrder(String json) {
         return post("/orders")
@@ -67,30 +72,51 @@ class OrderProductLookupTest extends AbstractIntegrationTest {
         verify(productClient, never()).fetchProduct(anyLong());
     }
 
+    // A failed create writes nothing (ADR-0015, order create): the row count is compared before
+    // and after, because other test classes share this database.
+
     @Test
-    void createOrder_unknownProduct_returns400() throws Exception {
+    void createOrder_unknownProduct_returns400AndWritesNothing() throws Exception {
         willThrow(new ProductNotFoundException(404L)).given(productClient).fetchProduct(anyLong());
+        long before = orderRepository.count();
 
         mockMvc.perform(createOrder("{\"productId\":404,\"quantity\":1}"))
                 .andExpect(status().isBadRequest());
+        assertThat(orderRepository.count()).isEqualTo(before);
     }
 
     @Test
-    void createOrder_quantityAboveStock_returns409() throws Exception {
+    void createOrder_quantityAboveStock_returns409AndWritesNothing() throws Exception {
         given(productClient.fetchProduct(anyLong()))
                 .willReturn(new ProductSnapshot(1L, "Keyboard", new BigDecimal("99.99"), 3));
+        long before = orderRepository.count();
 
         mockMvc.perform(createOrder("{\"productId\":1,\"quantity\":4}"))
                 .andExpect(status().isConflict());
+        assertThat(orderRepository.count()).isEqualTo(before);
     }
 
     @Test
-    void createOrder_productServiceUnreachable_returns503() throws Exception {
+    void createOrder_productServiceUnreachable_returns503AndWritesNothing() throws Exception {
         willThrow(new ProductServiceUnavailableException(1L, new RuntimeException("timed out")))
                 .given(productClient)
                 .fetchProduct(anyLong());
+        long before = orderRepository.count();
 
         mockMvc.perform(createOrder("{\"productId\":1,\"quantity\":1}"))
                 .andExpect(status().isServiceUnavailable());
+        assertThat(orderRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    void createOrder_invalidProductReply_returns503AndWritesNothing() throws Exception {
+        willThrow(new InvalidProductReplyException(1L, "price missing or not positive"))
+                .given(productClient)
+                .fetchProduct(anyLong());
+        long before = orderRepository.count();
+
+        mockMvc.perform(createOrder("{\"productId\":1,\"quantity\":1}"))
+                .andExpect(status().isServiceUnavailable());
+        assertThat(orderRepository.count()).isEqualTo(before);
     }
 }
