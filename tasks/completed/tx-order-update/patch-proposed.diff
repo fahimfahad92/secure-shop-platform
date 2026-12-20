@@ -1,0 +1,914 @@
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductSnapshot.java b/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductSnapshot.java
+index 0cc8d1a..65c6e33 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductSnapshot.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductSnapshot.java
+@@ -1,9 +1,11 @@
+ package com.fahim.orderservice.client;
+ 
++import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+ import java.math.BigDecimal;
+ 
+ /**
+  * The subset of a product that Order Service needs when placing an order. Unknown fields in the
+  * Product Service response are ignored, so the catalog can grow fields without breaking orders.
+  */
++@JsonIgnoreProperties(ignoreUnknown = true)
+ public record ProductSnapshot(Long id, String name, BigDecimal price, Integer stock) {}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/config/OrderConfig.java b/backend/order-service/src/main/java/com/fahim/orderservice/config/OrderConfig.java
+new file mode 100644
+index 0000000..f21385f
+--- /dev/null
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/config/OrderConfig.java
+@@ -0,0 +1,20 @@
++package com.fahim.orderservice.config;
++
++import java.time.Clock;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++
++@Configuration
++@EnableConfigurationProperties(OrderProperties.class)
++public class OrderConfig {
++
++    /**
++     * One time source for a status change and for the cancel-window cutoff, so both come from the
++     * same clock. Tests replace it with a fixed one.
++     */
++    @Bean
++    public Clock clock() {
++        return Clock.systemUTC();
++    }
++}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/config/OrderProperties.java b/backend/order-service/src/main/java/com/fahim/orderservice/config/OrderProperties.java
+new file mode 100644
+index 0000000..fff7305
+--- /dev/null
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/config/OrderProperties.java
+@@ -0,0 +1,22 @@
++package com.fahim.orderservice.config;
++
++import jakarta.validation.constraints.NotNull;
++import java.time.Duration;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++import org.springframework.validation.annotation.Validated;
++
++/**
++ * Order rules that are configuration, not code.
++ *
++ * @param cancelWindow how long after confirmation an order may still be cancelled (ADR-0016)
++ */
++@Validated
++@ConfigurationProperties("orders")
++public record OrderProperties(@NotNull Duration cancelWindow) {
++
++    public OrderProperties {
++        if (cancelWindow != null && (cancelWindow.isZero() || cancelWindow.isNegative())) {
++            throw new IllegalArgumentException("orders.cancel-window must be positive");
++        }
++    }
++}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/controller/OrderController.java b/backend/order-service/src/main/java/com/fahim/orderservice/controller/OrderController.java
+index 13d9b26..4df8a7c 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/controller/OrderController.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/controller/OrderController.java
+@@ -60,6 +60,21 @@ public class OrderController {
+         return OrderResponse.from(orderService.update(jwt.getSubject(), id, request));
+     }
+ 
++    /** {@code PENDING} → {@code CONFIRMED}; repeating it returns the order unchanged. */
++    @PostMapping("/{id}/confirm")
++    public OrderResponse confirm(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
++        return OrderResponse.from(orderService.confirm(jwt.getSubject(), id));
++    }
++
++    /**
++     * {@code PENDING}, or {@code CONFIRMED} within {@code orders.cancel-window}, → {@code
++     * CANCELLED}; repeating it returns the order unchanged.
++     */
++    @PostMapping("/{id}/cancel")
++    public OrderResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
++        return OrderResponse.from(orderService.cancel(jwt.getSubject(), id));
++    }
++
+     @DeleteMapping("/{id}")
+     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+         orderService.delete(jwt.getSubject(), id);
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/dto/UpdateOrderRequest.java b/backend/order-service/src/main/java/com/fahim/orderservice/dto/UpdateOrderRequest.java
+index 13b75e6..03371c8 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/dto/UpdateOrderRequest.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/dto/UpdateOrderRequest.java
+@@ -1,7 +1,12 @@
+ package com.fahim.orderservice.dto;
+ 
+-import com.fahim.orderservice.model.OrderStatus;
+ import jakarta.validation.constraints.Min;
+ import jakarta.validation.constraints.NotNull;
+ 
+-public record UpdateOrderRequest(@NotNull @Min(1) Integer quantity, @NotNull OrderStatus status) {}
++/**
++ * The only field a client may change on a placed order. Status is not here: it changes through
++ * {@code POST /orders/{id}/confirm} and {@code /cancel} only (ADR-0016). Unknown fields, such as a
++ * {@code status} from an older client, are rejected with 400
++ * (spring.jackson.deserialization.fail-on-unknown-properties).
++ */
++public record UpdateOrderRequest(@NotNull @Min(1) Integer quantity) {}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java
+index 9d99765..13beb4d 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java
+@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
+ import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.http.converter.HttpMessageNotReadableException;
+ import org.springframework.transaction.CannotCreateTransactionException;
+ import org.springframework.web.bind.MethodArgumentNotValidException;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+@@ -52,6 +53,27 @@ public class GlobalExceptionHandler {
+                 .body(body(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage()));
+     }
+ 
++    @ExceptionHandler({OrderStateConflictException.class, ProductNoLongerAvailableException.class})
++    public ResponseEntity<Map<String, Object>> handleConflict(RuntimeException ex) {
++        return ResponseEntity.status(HttpStatus.CONFLICT)
++                .body(body(HttpStatus.CONFLICT, ex.getMessage()));
++    }
++
++    /**
++     * Unreadable JSON, or a field the request type doesn't have (an older client still sending
++     * {@code status} to {@code PUT}). The message never echoes the payload.
++     */
++    @ExceptionHandler(HttpMessageNotReadableException.class)
++    public ResponseEntity<Map<String, Object>> handleUnreadable(
++            HttpMessageNotReadableException ex) {
++        log.debug("Unreadable request body: {}", ex.getMessage());
++        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
++                .body(
++                        body(
++                                HttpStatus.BAD_REQUEST,
++                                "Malformed request body, or a field this request doesn't accept"));
++    }
++
+     @ExceptionHandler(MethodArgumentNotValidException.class)
+     public ResponseEntity<Map<String, Object>> handleValidation(
+             MethodArgumentNotValidException ex) {
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/OrderStateConflictException.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/OrderStateConflictException.java
+new file mode 100644
+index 0000000..3081239
+--- /dev/null
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/OrderStateConflictException.java
+@@ -0,0 +1,9 @@
++package com.fahim.orderservice.exception;
++
++/** The order exists, but its current status doesn't allow what was asked. Answered with 409. */
++public class OrderStateConflictException extends RuntimeException {
++
++    public OrderStateConflictException(String message) {
++        super(message);
++    }
++}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java
+new file mode 100644
+index 0000000..f9404fd
+--- /dev/null
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java
+@@ -0,0 +1,13 @@
++package com.fahim.orderservice.exception;
++
++/**
++ * The order's product has been removed from the catalog since the order was placed, so its quantity
++ * can't be changed. A 409, not the 400 of an unknown product on create: the request is well-formed,
++ * the order's state is what prevents it.
++ */
++public class ProductNoLongerAvailableException extends RuntimeException {
++
++    public ProductNoLongerAvailableException(Long productId) {
++        super("Product " + productId + " is no longer available");
++    }
++}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java b/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
+index dbb11b3..d49535b 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
+@@ -47,11 +47,20 @@ public class Order {
+     @Column(nullable = false)
+     private Instant updatedAt;
+ 
++    /**
++     * When {@link #status} last changed (ADR-0015). Status transitions are conditional updates in
++     * {@code OrderRepository}, which set this column themselves; bulk updates skip entity
++     * callbacks.
++     */
++    @Column(nullable = false)
++    private Instant statusChangedAt;
++
+     @PrePersist
+     void onCreate() {
+         Instant now = Instant.now();
+         this.createdAt = now;
+         this.updatedAt = now;
++        this.statusChangedAt = now;
+         if (this.status == null) {
+             this.status = OrderStatus.PENDING;
+         }
+@@ -125,4 +134,8 @@ public class Order {
+     public Instant getUpdatedAt() {
+         return updatedAt;
+     }
++
++    public Instant getStatusChangedAt() {
++        return statusChangedAt;
++    }
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java b/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java
+index 4d848ce..2a94745 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java
+@@ -1,10 +1,27 @@
+ package com.fahim.orderservice.repository;
+ 
+ import com.fahim.orderservice.model.Order;
++import java.math.BigDecimal;
++import java.time.Instant;
+ import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
++import org.springframework.transaction.annotation.Transactional;
+ 
++/**
++ * Status and quantity change only through the conditional updates below (ADR-0016). Each is one
++ * {@code UPDATE ... WHERE id AND user_sub AND <allowed current status>}: the {@code WHERE} is the
++ * check, so a transition is atomic without a service-level transaction (ADR-0015) or a version
++ * column. Each returns the number of rows changed, 0 or 1; on 0 the service re-reads the order to
++ * tell "not yours", "already done" and "not allowed" apart.
++ *
++ * <p>The {@code @Transactional} here is the repository call's own transaction, exactly as for
++ * {@code save()}: ADR-0015's "each repository call commits on its own". {@code @Modifying} queries
++ * need one; services and controllers have none.
++ */
+ public interface OrderRepository extends JpaRepository<Order, Long> {
+ 
+     List<Order> findByUserSub(String userSub);
+@@ -14,4 +31,56 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
+      * non-existent order, so another user's order cannot be probed for existence.
+      */
+     Optional<Order> findByIdAndUserSub(Long id, String userSub);
++
++    /** Changes the quantity of a {@code PENDING} order. */
++    @Modifying
++    @Transactional
++    @Query(
++            """
++            UPDATE Order o
++               SET o.quantity = :quantity, o.totalPrice = :totalPrice, o.updatedAt = :now
++             WHERE o.id = :id AND o.userSub = :userSub
++               AND o.status = com.fahim.orderservice.model.OrderStatus.PENDING
++            """)
++    int updateQuantity(
++            @Param("id") Long id,
++            @Param("userSub") String userSub,
++            @Param("quantity") Integer quantity,
++            @Param("totalPrice") BigDecimal totalPrice,
++            @Param("now") Instant now);
++
++    /** {@code PENDING} → {@code CONFIRMED}. */
++    @Modifying
++    @Transactional
++    @Query(
++            """
++            UPDATE Order o
++               SET o.status = com.fahim.orderservice.model.OrderStatus.CONFIRMED,
++                   o.statusChangedAt = :now, o.updatedAt = :now
++             WHERE o.id = :id AND o.userSub = :userSub
++               AND o.status = com.fahim.orderservice.model.OrderStatus.PENDING
++            """)
++    int confirm(@Param("id") Long id, @Param("userSub") String userSub, @Param("now") Instant now);
++
++    /**
++     * {@code PENDING} → {@code CANCELLED} at any time; {@code CONFIRMED} → {@code CANCELLED} only
++     * while it was confirmed after {@code cutoff} (now minus {@code orders.cancel-window}).
++     */
++    @Modifying
++    @Transactional
++    @Query(
++            """
++            UPDATE Order o
++               SET o.status = com.fahim.orderservice.model.OrderStatus.CANCELLED,
++                   o.statusChangedAt = :now, o.updatedAt = :now
++             WHERE o.id = :id AND o.userSub = :userSub
++               AND (o.status = com.fahim.orderservice.model.OrderStatus.PENDING
++                    OR (o.status = com.fahim.orderservice.model.OrderStatus.CONFIRMED
++                        AND o.statusChangedAt > :cutoff))
++            """)
++    int cancel(
++            @Param("id") Long id,
++            @Param("userSub") String userSub,
++            @Param("now") Instant now,
++            @Param("cutoff") Instant cutoff);
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+index da466c3..f81774d 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+@@ -2,30 +2,54 @@ package com.fahim.orderservice.service;
+ 
+ import com.fahim.orderservice.client.ProductClient;
+ import com.fahim.orderservice.client.ProductSnapshot;
++import com.fahim.orderservice.config.OrderProperties;
+ import com.fahim.orderservice.dto.CreateOrderRequest;
+ import com.fahim.orderservice.dto.UpdateOrderRequest;
+ import com.fahim.orderservice.exception.InsufficientStockException;
+ import com.fahim.orderservice.exception.OrderNotFoundException;
++import com.fahim.orderservice.exception.OrderStateConflictException;
++import com.fahim.orderservice.exception.ProductNoLongerAvailableException;
++import com.fahim.orderservice.exception.ProductNotFoundException;
+ import com.fahim.orderservice.model.Order;
++import com.fahim.orderservice.model.OrderStatus;
+ import com.fahim.orderservice.repository.OrderRepository;
+ import java.math.BigDecimal;
++import java.time.Clock;
++import java.time.Instant;
+ import java.util.List;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Every method is scoped to the caller's Keycloak {@code sub}. A valid token is not enough — it has
+  * to be the token of the user who owns the order.
++ *
++ * <p>Status changes only through {@link #confirm} and {@link #cancel}, and a placed order's
++ * quantity only through {@link #update} (ADR-0016). Each is a conditional update in {@link
++ * OrderRepository} with no transaction here (ADR-0015): if no row changed, the order is re-read to
++ * tell "not found", "already done" and "not allowed" apart.
+  */
+ @Service
+ public class OrderService {
+ 
++    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
++
+     private final OrderRepository orderRepository;
+     private final ProductClient productClient;
++    private final OrderProperties properties;
++    private final Clock clock;
+ 
+-    public OrderService(OrderRepository orderRepository, ProductClient productClient) {
++    public OrderService(
++            OrderRepository orderRepository,
++            ProductClient productClient,
++            OrderProperties properties,
++            Clock clock) {
+         this.orderRepository = orderRepository;
+         this.productClient = productClient;
++        this.properties = properties;
++        this.clock = clock;
+     }
+ 
+     @Transactional
+@@ -57,13 +81,79 @@ public class OrderService {
+                 .orElseThrow(() -> new OrderNotFoundException(id));
+     }
+ 
+-    @Transactional
++    /**
++     * Changes the quantity of a {@code PENDING} order. Stock is checked again with Product Service;
++     * the price stays the one from when the order was placed. No connection is held during the
++     * Product call.
++     */
+     public Order update(String userSub, Long id, UpdateOrderRequest request) {
+         Order order = getById(userSub, id);
+-        order.setQuantity(request.quantity());
+-        order.setStatus(request.status());
+-        order.setTotalPrice(order.getUnitPrice().multiply(BigDecimal.valueOf(request.quantity())));
+-        return orderRepository.save(order);
++        if (order.getStatus() != OrderStatus.PENDING) {
++            throw refuse(order, "change the quantity of");
++        }
++
++        ProductSnapshot product;
++        try {
++            product = productClient.fetchProduct(order.getProductId());
++        } catch (ProductNotFoundException ex) {
++            log.warn(
++                    "Order {} of {}: quantity change refused, product {} no longer exists",
++                    id,
++                    userSub,
++                    order.getProductId());
++            throw new ProductNoLongerAvailableException(order.getProductId());
++        }
++        if (product.stock() < request.quantity()) {
++            throw new InsufficientStockException(
++                    order.getProductId(), request.quantity(), product.stock());
++        }
++
++        BigDecimal totalPrice =
++                order.getUnitPrice().multiply(BigDecimal.valueOf(request.quantity()));
++        int changed =
++                orderRepository.updateQuantity(
++                        id, userSub, request.quantity(), totalPrice, clock.instant());
++        Order current = getById(userSub, id);
++        if (changed == 0) {
++            // The status changed while Product Service was answering (e.g. a cancel).
++            throw refuse(current, "change the quantity of");
++        }
++        return current;
++    }
++
++    /** {@code PENDING} → {@code CONFIRMED}. Confirming a confirmed order changes nothing. */
++    public Order confirm(String userSub, Long id) {
++        int changed = orderRepository.confirm(id, userSub, clock.instant());
++        Order current = getById(userSub, id);
++        if (changed == 0 && current.getStatus() != OrderStatus.CONFIRMED) {
++            throw refuse(current, "confirm");
++        }
++        return current;
++    }
++
++    /**
++     * {@code PENDING} or recently {@code CONFIRMED} → {@code CANCELLED}. A confirmed order may be
++     * cancelled only within {@code orders.cancel-window} of its confirmation. Cancelling a
++     * cancelled order changes nothing.
++     */
++    public Order cancel(String userSub, Long id) {
++        Instant now = clock.instant();
++        int changed =
++                orderRepository.cancel(id, userSub, now, now.minus(properties.cancelWindow()));
++        Order current = getById(userSub, id);
++        if (changed == 0 && current.getStatus() != OrderStatus.CANCELLED) {
++            if (current.getStatus() == OrderStatus.CONFIRMED) {
++                log.warn("Order {} of {}: cancel refused, window closed", id, userSub);
++                throw new OrderStateConflictException(
++                        "Order "
++                                + id
++                                + " was confirmed more than "
++                                + properties.cancelWindow().toMinutes()
++                                + " minutes ago and can no longer be cancelled");
++            }
++            throw refuse(current, "cancel");
++        }
++        return current;
+     }
+ 
+     @Transactional
+@@ -71,4 +161,15 @@ public class OrderService {
+         Order order = getById(userSub, id);
+         orderRepository.delete(order);
+     }
++
++    private static OrderStateConflictException refuse(Order order, String action) {
++        log.warn(
++                "Order {} of {}: {} refused, status is {}",
++                order.getId(),
++                order.getUserSub(),
++                action,
++                order.getStatus());
++        return new OrderStateConflictException(
++                "Cannot " + action + " order " + order.getId() + ": it is " + order.getStatus());
++    }
+ }
+diff --git a/backend/order-service/src/main/resources/application.properties b/backend/order-service/src/main/resources/application.properties
+index 09c8eda..111da51 100644
+--- a/backend/order-service/src/main/resources/application.properties
++++ b/backend/order-service/src/main/resources/application.properties
+@@ -33,3 +33,11 @@ spring.security.oauth2.resourceserver.jwt.audiences=order-service
+ product-service.base-url=http://localhost:8082
+ product-service.connect-timeout-ms=2000
+ product-service.read-timeout-ms=3000
++
++# How long after confirmation an order may still be cancelled (ADR-0016).
++orders.cancel-window=30m
++
++# Reject request bodies with fields the request type doesn't have, e.g. an older client still
++# sending "status" to PUT /orders/{id} (ADR-0016). Responses from Product Service stay tolerant:
++# ProductSnapshot is @JsonIgnoreProperties(ignoreUnknown = true).
++spring.jackson.deserialization.fail-on-unknown-properties=true
+diff --git a/backend/order-service/src/main/resources/db/migration/V3__order_status_changed_at.sql b/backend/order-service/src/main/resources/db/migration/V3__order_status_changed_at.sql
+new file mode 100644
+index 0000000..4e99e88
+--- /dev/null
++++ b/backend/order-service/src/main/resources/db/migration/V3__order_status_changed_at.sql
+@@ -0,0 +1,10 @@
++-- When the order last changed status (ADR-0015). Confirm and cancel set it; the cancel window
++-- (orders.cancel-window, ADR-0016) is measured from it, and stuck in-flight rows are found by it.
++-- Existing rows have had their status since their last update, so updated_at is the best backfill.
++ALTER TABLE orders ADD COLUMN status_changed_at TIMESTAMPTZ;
++
++UPDATE orders SET status_changed_at = updated_at;
++
++ALTER TABLE orders ALTER COLUMN status_changed_at SET NOT NULL;
++
++CREATE INDEX idx_orders_status_status_changed_at ON orders (status, status_changed_at);
+diff --git a/docs/adr/0005-price-from-the-catalog-never-from-the-client.md b/docs/adr/0005-price-from-the-catalog-never-from-the-client.md
+index 488f54e..3ae5864 100644
+--- a/docs/adr/0005-price-from-the-catalog-never-from-the-client.md
++++ b/docs/adr/0005-price-from-the-catalog-never-from-the-client.md
+@@ -74,7 +74,8 @@ The create-order request has no price field: Order Service looks the price up in
+ 
+ ## Verification
+ 
+-- `OrderProductLookupTest.createOrder_pricesFromProductServiceAndIgnoresClientSuppliedPrice` (sends a `price` field and asserts it is ignored)
++- `OrderProductLookupTest.createOrder_pricesFromProductService` (the price in the response is the catalog price)
++- `OrderProductLookupTest.createOrder_clientSuppliedPrice_returns400AndCreatesNothing` (a price field in the request is refused, not ignored: unknown request fields fail since [0016](0016-order-status-changes-only-through-actions.md), 2026-11-22)
+ - `OrderServiceTest.create_stampsTheCallersSubAndPricesFromProductService`
+ - `OrderServiceTest.update_recalculatesTotalPriceAndUpdatesStatus`
+ - `OrderServiceTest.create_unknownProduct_propagatesAndPersistsNothing`
+diff --git a/docs/adr/0015-no-transactional-failures-recorded-as-state.md b/docs/adr/0015-no-transactional-failures-recorded-as-state.md
+index 2a81219..308dc3a 100644
+--- a/docs/adr/0015-no-transactional-failures-recorded-as-state.md
++++ b/docs/adr/0015-no-transactional-failures-recorded-as-state.md
+@@ -30,7 +30,7 @@ What a local transaction protects today: every write method does exactly one wri
+ 
+ The planned failure-as-state flows add a second write, and it must be a separate commit: `INSERT … CREATING`, then the remote call, then `UPDATE` to the outcome (`tx-order-create`); `UPDATE … DELETE_PENDING`, then Keycloak, then `DELETE` (`tx-profile-delete`). The first commit is the failure record, so it must survive the failure.
+ 
+-`PENDING` is already taken. It is a business state: every new order starts in it (`Order.java:55`), the `orders.status` `CHECK` allows it, and the owner can set it through `PUT /orders/{id}` (`UpdateOrderRequest`; client-settable status is a known gap, `docs/architecture.md` → Next plans). The "operation in flight" marker therefore needs its own value.
++`PENDING` is already taken. It is a business state: every new order starts in it (`Order.java:55`), the `orders.status` `CHECK` allows it, and until ADR-0016 the owner could set it through `PUT /orders/{id}`. The "operation in flight" marker therefore needs its own value.
+ 
+ Should services keep using Spring's declarative transactions, or should each repository call commit on its own, with failures recorded in the data?
+ 
+@@ -70,7 +70,7 @@ Should services keep using Spring's declarative transactions, or should each rep
+   | **Business lifecycle** | The aggregate's normal states, unchanged by this ADR | Order `PENDING` → `CONFIRMED` / `CANCELLED` | As today |
+ 
+   - **No in-flight value reuses a business value.** In particular, an order is `CREATING` until Product Service has answered; only then does it become `PENDING` (placed, as today), `REJECTED` or `FAILED`.
+-  - **In-flight and outcome values are system-owned.** No client request can set them, and no client request can move a row out of an in-flight value. `tx-order-update` has to reject them in `PUT /orders/{id}`, as the first step of the client-settable-status gap.
++  - **In-flight and outcome values are system-owned.** No client request can set them, and no client request can move a row out of an in-flight value. Since [0016](0016-order-status-changes-only-through-actions.md) no request carries a status at all: status changes only through confirm and cancel, each a conditional update whose allowed source states never include an in-flight or outcome value.
+   - **Order outcome values are terminal.** Once an order is `FAILED` or `REJECTED`, nothing updates it again, neither a client request nor the code. A retry is a new attempt and a new row.
+   - **The one retryable outcome is profile `DELETE_FAILED`.** The profile still exists and there is one per user (`username` is `UNIQUE`), so a retry can't be a new row. A new delete request moves the same row back to `DELETE_PENDING`, and the previous `failure_reason` is logged before it is overwritten. This keeps the failure history intact and keeps code like `OrderService.update` (`getUnitPrice().multiply(...)`) away from rows that may have no price.
+   - **Order prices are nullable only before pricing.** A `CREATING` row is inserted before Product Service has answered, so `unit_price` and `total_price` become nullable. A `CHECK` keeps the invariant that 0005 relies on, that a placed order always has a catalog price:
+@@ -119,7 +119,7 @@ Our services don't use `@Transactional`. Each repository call commits on its own
+   - `spring.datasource.hikari.leak-detection-threshold=2000` in every service's `application.properties`, so a connection held for over 2 s logs a leak warning, in tests too
+ - Planned, in the per-method tasks of finding #30:
+   - each removes one annotation and adds the tests for its status rows (for example, a failed order leaves a `FAILED` / `REJECTED` row, and a successful create ends in `PENDING`, never left in `CREATING`)
+-  - `tx-order-update`: `PUT /orders/{id}` with a system-owned status (`CREATING`, `FAILED`, `REJECTED`) is refused, and so is any `PUT` on an order that is already `FAILED` or `REJECTED`
++  - ADR-0016 (`tx-order-update`): no request carries a status (`OrderStatusTransitionsTest.put_withStatusField_returns400`); `PUT`, confirm and cancel change only `PENDING` / `CONFIRMED` rows (`put_onConfirmedOrder_returns409AndLeavesItUnchanged`); refusals of `CREATING` / `FAILED` / `REJECTED` are tested in `tx-order-create`
+   - `tx-order-create`: a migration test that inserting a `PENDING` or `CONFIRMED` order with a `NULL` price violates the `CHECK`
+   - `tx-99-archunit-no-transactional` adds an ArchUnit rule per service: no class or method in `..service..` or `..controller..` is annotated with `@Transactional`
+ 
+@@ -128,7 +128,7 @@ Our services don't use `@Transactional`. Each repository call commits on its own
+ ## Migration path
+ 
+ 1. Prep: class-level annotations moved onto each method, with no behaviour change (this ADR's PR).
+-2. Per method, one task each. **Order `update` lands before or together with Order `create`**: until `PUT` refuses system-owned statuses and terminal rows, a client could overwrite a recorded `FAILED` or `REJECTED`. Order `update` (rejects system-owned statuses and updates to terminal rows), `create` (with #2, #22: `CREATING` first, new statuses, `failure_reason`, `status_changed_at`, nullable `unit_price` / `total_price` with the status-tied `CHECK`), `getAll`, `getById`, `delete`; Product `create`, `getAll`, `getById`, `update`, `delete`; Profile `register`, `getBySub`, `update`, `delete` (with #1: `DELETE_PENDING` / `DELETE_FAILED`).
++2. Per method, one task each. **Order `update` lands before or together with Order `create`**: until no request can set a status, a client could overwrite a recorded `FAILED` or `REJECTED`. Order `update`, `confirm` and `cancel` ([0016](0016-order-status-changes-only-through-actions.md): status only through actions, conditional updates), `create` (with #2, #22: `CREATING` first, new statuses, `failure_reason`, `status_changed_at`, nullable `unit_price` / `total_price` with the status-tied `CHECK`), `getAll`, `getById`, `delete`; Product `create`, `getAll`, `getById`, `update`, `delete`; Profile `register`, `getBySub`, `update`, `delete` (with #1: `DELETE_PENDING` / `DELETE_FAILED`).
+ 3. `tx-99`: the ArchUnit rule, after which finding #30 is closed.
+ 
+ Reversal: put the annotations back. The status columns stay useful either way. Restoring `NOT NULL` on `unit_price` / `total_price` needs one data step first: delete the unpriced `CREATING` / `FAILED` / `REJECTED` rows, or move them to an archive table.
+@@ -145,6 +145,7 @@ Reversal: put the annotations back. The status columns stay useful either way. R
+ - [0003](0003-gateway-checks-session-services-enforce-rules.md), [0004](0004-owner-from-token-sub-404-for-others.md): the RLS migration path (see Negative)
+ - [0005](0005-price-from-the-catalog-never-from-the-client.md): the "HTTP call inside the transaction" consequence this ADR makes stale
+ - [0008](0008-schema-per-service-on-one-postgres.md): one Postgres, schema per service; the pool limits that T18 is about
++- [0016](0016-order-status-changes-only-through-actions.md): order status changes only through confirm / cancel, as conditional updates; how no request can set a system-owned value
+ - Findings #1, #2, #4, #8, #21, #22, #29, #31, #33 in [`.review/best-practices-findings.md`](../../.review/best-practices-findings.md)
+ 
+ ## Review record
+diff --git a/docs/adr/0016-order-status-changes-only-through-actions.md b/docs/adr/0016-order-status-changes-only-through-actions.md
+new file mode 100644
+index 0000000..21b44a8
+--- /dev/null
++++ b/docs/adr/0016-order-status-changes-only-through-actions.md
+@@ -0,0 +1,127 @@
++# 0016. Order status changes only through actions; transitions are conditional updates
++
++| | |
++|---|---|
++| Status | Proposed |
++| Date | 2026-11-22 |
++| Category | architecture |
++| Impact | normal |
++| Deciders | Fahim |
++| Step | 2 (review findings) |
++| Drivers | T15 (client sets order status / quantity without stock check, 11 Medium); finding #30; [0015](0015-no-transactional-failures-recorded-as-state.md) (system-owned statuses, no `@Transactional`) |
++| Supersedes | — |
++| Superseded by | — |
++
++## Context and problem statement
++
++`PUT /orders/{id}` takes `{"quantity": n, "status": "…"}`, and `OrderService.update` applies both: `setStatus(request.status())`, `setQuantity`, `save`. Any status the owner sends is accepted, in any direction: a `CANCELLED` order can be set back to `PENDING`, and an owner can mark their own order `CONFIRMED`. The quantity change doesn't ask Product Service, so 2 can become 1000 with no stock check. Both are T15 (`docs/threat-model/risk-register.md`), and both were listed as known gaps (`docs/architecture.md` → Next plans, `docs/services/order-service.md`).
++
++[0015](0015-no-transactional-failures-recorded-as-state.md) makes the status field riskier. It adds system-owned values (`CREATING` in flight, `FAILED` and `REJECTED` as terminal outcomes) that no client may set or leave. A request field that carries a status would need a growing list of forbidden values.
++
++0015 also removes `@Transactional`, so a read-modify-save is no longer protected even by a transaction. `save()` on a detached entity merges every column, including the `status` read earlier. The quantity change now calls Product Service (up to 5 s) between the read and the write. A cancel from another tab in that window would be overwritten, and the order written back as `PENDING`.
++
++How should a client change an order's status and quantity, and how is each change made safe without a transaction?
++
++## Decision drivers
++
++- **The client can't express an illegal transition.** That's better than validating one after the fact.
++- **System-owned values are refused by construction,** so a new one doesn't need adding to a deny-list.
++- **Each change is atomic without a service transaction** (0015), and doesn't depend on #8 (`@Version`) landing first.
++- **A quantity change goes through the same stock check** as placing the order.
++- **Safe retries:** a repeated request after a lost response does no harm.
++
++## Considered options
++
++| Option | Pros | Cons |
++|---|---|---|
++| **A. Action endpoints** (chosen): `POST /orders/{id}/confirm`, `POST /orders/{id}/cancel`; `PUT` keeps only `quantity`; every change is a conditional `UPDATE … WHERE <allowed current status>` | The client sends an intent, never a status, so an illegal status can't be sent. The allowed source states are the whitelist, and new system values match none of them. Each change is one atomic statement. Logs and the API read as business actions | A contract change; one endpoint per transition; the allowed states sit in JPQL, not in one Java method |
++| B. Keep `status` in `PUT`, validate (current, requested) against a transition table | One endpoint; small change for clients | The client still has to know the statuses. System values need an explicit deny rule that every new value must join. Read-validate-save still needs `@Version` or a transaction to be safe |
++| C. `PATCH /orders/{id}/status` with `{"status": …}` plus transition rules | Status is separated from other fields | Same as B: it's still a client-sent target status, with only a different URL |
++| D. Refuse only the system-owned values in `PUT` | Smallest change | The owner can still confirm and revive orders; the client still has to know the statuses; it doesn't fix the race |
++| E. `PATCH` instead of `POST` for the actions | Reads as "change part of the order" | `PATCH` means "apply this partial representation", usually with a body. A body-less `PATCH` on an action path is an unusual mix, while `POST` for actions is the common convention (Stripe `POST …/cancel`, Google AIP-136). The verb doesn't make an action idempotent; the design does |
++| F. Load-modify-save with `@Version` (#8) instead of conditional updates | Conventional JPA; it also protects any future field | It needs #8 first (column, migration, 409 mapping). A version mismatch says "something changed", not "you may not do this from this state", so the service still has to re-check the state |
++
++## Decision outcome
++
++**Option A.** Order status is read-only to clients. It changes only through these actions:
++
++| From | `PUT` (quantity) | `POST …/confirm` | `POST …/cancel` |
++|---|---|---|---|
++| `PENDING` | ✅ stock re-checked: 409 not enough stock; 409 product gone; 503 Product down | → `CONFIRMED` | → `CANCELLED` |
++| `CONFIRMED` | 409 | 200, unchanged | → `CANCELLED` within `orders.cancel-window` (30 min) of confirmation; after that 409 |
++| `CANCELLED` | 409 | 409 | 200, unchanged |
++| `CREATING`, `FAILED`, `REJECTED` (0015) | 409 | 409 | 409 |
++
++- **Every change is a conditional update** in `OrderRepository`: `updateQuantity`, `confirm`, `cancel`. Each is one `UPDATE … WHERE id AND user_sub AND <allowed status>` (the window is `status_changed_at > now − window`). The `WHERE` is the check, so the transition is atomic.
++- **These repository methods carry their own `@Transactional`.** `@Modifying` queries need one, and it is 0015's "each repository call commits on its own". Services and controllers carry none.
++- **When no row changed**, the service re-reads the order:
++  - absent → 404, the same as another user's order;
++  - already in the target state → 200;
++  - otherwise → 409, with a message naming the state, plus a WARN log line (order id, `sub`, action, status).
++- **`PUT` keeps the creation price.** Product Service is asked only for stock. A product deleted since the order was placed → 409 "product no longer available".
++- **Every status change sets `status_changed_at`.** The cancel window and 0015's stuck-row query both read it.
++- **Request bodies reject unknown fields** (`fail-on-unknown-properties=true`), so an older client's `"status"` gets 400, not a silent 200. The Product Service response type stays tolerant.
++- **The owner triggers confirm and cancel** until payment exists.
++
++## One-minute answer
++
++A client can't set an order's status. It asks to confirm or cancel, and each action is one conditional `UPDATE … WHERE status = <allowed>`, so an illegal transition can't be sent at all, and system states like `FAILED` can never be left. We chose this over validating a status field because the field would need a growing deny-list, and without a transaction, a read-then-save could overwrite a concurrent cancel during the 5-second stock check. The cost is one endpoint per transition, and an owner can still confirm their own order until payment exists.
++
++## Consequences
++
++### Positive
++
++- T15 is fixed. Status can't be set by the client, and quantity changes pass the stock check.
++- Illegal transitions can't be expressed; system-owned values are safe by construction.
++- Transitions are atomic with no transaction and no `@Version`.
++- Retries of confirm and cancel are safe (idempotent).
++- The API says what the user did ("cancel"), not which field changed.
++
++### Negative (residual risk)
++
++- **An owner can confirm their own order.** Confirm means nothing without payment yet. That's residual T15, until payment.
++- **The allowed source states live in JPQL** in three queries, not in one Java transition table. A new transition means a new query and endpoint. Tests per transition are the guard.
++- **API break:** `PUT` no longer accepts `status`. Strict JSON may reject fields a future client adds without coordination. The only clients today are Postman and tests.
++- **Bulk updates skip entity callbacks.** `updatedAt` and `statusChangedAt` are set in each query, and a test checks them.
++- **The stock check on `PUT` is a check, not a reservation.** Stock can still be oversold between the check and a parallel order (`architecture.md` → Next plans, #03).
++- **`DELETE /orders/{id}` still erases orders,** including cancelled ones whose history 0015 wants kept. That's `tx-order-delete`'s decision.
++
++## Verification
++
++- `OrderStatusTransitionsTest` (integration, real Postgres):
++  - `confirmThenCancel_withinWindow_endsCancelled`
++  - `cancel_confirmedOutsideWindow_returns409`
++  - `confirm_twice_secondIs200AndUnchanged`
++  - `cancel_cancelled_isIdempotentAndConfirmIsRefused`
++  - `put_withStatusField_returns400`
++  - `put_onConfirmedOrder_returns409AndLeavesItUnchanged`
++  - `put_aboveStock_returns409`
++  - `put_whileCancelledDuringProductCall_staysCancelled` (the race this ADR closes)
++  - `confirm_anotherUsersOrder_returns404`
++  - `statusChangedAt_isSetOnCreateAndOnEachTransition`
++- `OrderServiceTest`: `update_*`, `confirm_*`, `cancel_*` (the stock check, the creation price kept, the cutoff passed, idempotency, 0-row re-reads).
++- `OrderControllerSecurityTest`: `confirm_noToken_returns401`, `cancel_noToken_returns401`, `confirm_readScopeOnly_returns403`, `cancel_readScopeOnly_returns403`.
++- Refusals of `CREATING` / `FAILED` / `REJECTED`: tested in `tx-order-create`, where those values are added. No conditional update has them as a source state.
++
++## Migration path
++
++Done in one change: V3 (`status_changed_at`, backfilled from `updated_at`), the endpoints, the queries, the docs and Postman. To reverse: restore `status` in `UpdateOrderRequest` and `setStatus` in `update`. V3 can stay.
++
++## Revisit trigger
++
++- **Payment exists** (#01 v2): confirm and cancel move from the owner to the payment flow, or to an admin; the owner may keep cancel only.
++- **A shipping or fulfilment state is added:** cancel must stop at it, and the window may go.
++- **#8 lands** (`@Version`): keep the conditional updates for transitions; `@Version` covers other fields.
++- **More than about five transitions:** consider one transition table in Java that generates or validates the queries.
++
++## Related
++
++- [0015](0015-no-transactional-failures-recorded-as-state.md): no `@Transactional`, the status model, system-owned values
++- [0005](0005-price-from-the-catalog-never-from-the-client.md): price from the catalog; `PUT` keeps the creation price
++- [0004](0004-owner-from-token-sub-404-for-others.md): owner from `sub`, 404 for other users' orders
++- T15 in [`risk-register.md`](../threat-model/risk-register.md); findings #8, #30, #34 in [`.review/best-practices-findings.md`](../../.review/best-practices-findings.md)
++
++## Review record
++
++| Round | Date | Reviewer | Score | Verdict |
++|---|---|---|---|---|
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 3546d38..97bf41e 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -24,6 +24,7 @@ Target: 8/10
+ | [0013](0013-accept-unencrypted-pii-at-rest.md) | Accepted risk: profile PII unencrypted at rest (T33) | security | normal | Accepted | 9.5 | 1 (#05) |
+ | [0014](0014-accept-no-tls-local-rnd.md) | Accepted risk: no TLS on any flow, local R&D only (T1, T37, T38, T39) | security | high | Accepted (override) | 8.5 | 1 (#05) |
+ | [0015](0015-no-transactional-failures-recorded-as-state.md) | No `@Transactional`; failures recorded as state | architecture | high | Proposed | 9 | 2 (review findings) |
++| [0016](0016-order-status-changes-only-through-actions.md) | Order status changes only through actions; transitions are conditional updates | architecture | normal | Proposed | — | 2 (review findings) |
+ 
+ 0001 to 0011 are retroactive: they record decisions #01 v1 already made. 0012 to 0014 accept risks from the [threat model](../threat-model/risk-register.md).
+ 
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 46c674a..ae3204f 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -358,7 +358,7 @@ Spring Boot keeps an unresolved `${KEYCLOAK_..._CLIENT_SECRET}` as literal text
+ | Service-to-service auth | Order Service calls Product Service with no credentials | Client Credentials or mTLS (project #03) |
+ | Back-channel logout | Logging out in Keycloak directly doesn't end the Gateway session | OIDC back-channel logout |
+ | Stock | Checked when ordering, never reduced | Reservation or decrement |
+-| Order status | The owner can set any status (`PENDING`, `CONFIRMED`, `CANCELLED`) through `PUT` | Status changes owned by the system, not the client |
++| Order status | Done 2026-11-22 ([ADR-0016](adr/0016-order-status-changes-only-through-actions.md)): status changes only through `POST /orders/{id}/confirm` and `/cancel`; `PUT` changes quantity only, with a stock check. Open: the owner confirms their own order until payment exists | Payment drives confirm and cancel (#01 v2) |
+ | Registration abuse | No rate limit on `POST /users/register` | Rate limit at the Gateway |
+ | Gateway upstream calls | No timeouts or circuit breaker | Timeouts, `503` mapping |
+ | Refresh token rotation | Off in Keycloak | Turn on, after handling parallel refreshes |
+diff --git a/docs/services/order-service.md b/docs/services/order-service.md
+index bac7aee..22550b2 100644
+--- a/docs/services/order-service.md
++++ b/docs/services/order-service.md
+@@ -20,7 +20,9 @@ All endpoints work only on the caller's own orders.
+ | `POST` | `/orders` | `orders:write` + role `user` | `201` with `Location` |
+ | `GET` | `/orders` | `orders:read` + role `user` | `200`, the caller's orders only |
+ | `GET` | `/orders/{id}` | `orders:read` + role `user` | `200`, or `404` |
+-| `PUT` | `/orders/{id}` | `orders:write` + role `user` | `200`, or `404` |
++| `PUT` | `/orders/{id}` | `orders:write` + role `user` | `200`; `404`; `409` (not `PENDING`, not enough stock, product gone); `503` |
++| `POST` | `/orders/{id}/confirm` | `orders:write` + role `user` | `200`; `404`; `409` (not allowed from the current status) |
++| `POST` | `/orders/{id}/cancel` | `orders:write` + role `user` | `200`; `404`; `409` (not allowed, or the cancel window has closed) |
+ | `DELETE` | `/orders/{id}` | `orders:write` + role `user` | `204`, or `404` |
+ 
+ <details>
+@@ -32,17 +34,20 @@ Create. There is no price field, on purpose:
+ { "productId": 1, "quantity": 2 }
+ ```
+ 
+-Update:
++Update. Only the quantity; there is no status field ([ADR-0016](../adr/0016-order-status-changes-only-through-actions.md)):
+ 
+ ```json
+-{ "quantity": 3, "status": "CONFIRMED" }
++{ "quantity": 3 }
+ ```
+ 
++Confirm and cancel have no body.
++
+ | Field | Rules |
+ |---|---|
+-| `productId` | Required |
++| `productId` | Required on create |
+ | `quantity` | Required, at least 1 |
+-| `status` | Required on update. `PENDING`, `CONFIRMED` or `CANCELLED` |
++
++Any other field in a request body is rejected with `400` (for example, an older client still sending `status` to `PUT`).
+ 
+ Response:
+ 
+@@ -120,11 +125,23 @@ Sequence diagram: [architecture.md → Placing an order](../architecture.md#plac
+ - Plain HTTP with no credentials. v1 treats the internal network as trusted. `ProductClient` is where service-to-service auth will go (see [Next plans](../architecture.md#next-plans)).
+ - Connect timeout 2 s, read timeout 3 s (`product-service.connect-timeout-ms`, `read-timeout-ms`). A timeout becomes `503`.
+ - Stock is checked, not reserved or reduced.
+-- `PUT` keeps the price stored at creation (`unitPrice`) and recalculates `totalPrice`. It doesn't check stock again.
+-- The owner can set any `status` through `PUT`. Status changes are not restricted yet.
+ 
+ </details>
+ 
++## Changing an order
++
++[ADR-0016](../adr/0016-order-status-changes-only-through-actions.md). A client never sends a status: it changes the quantity, confirms or cancels. Each is one conditional `UPDATE … WHERE <allowed current status>`, so a change in another tab can't be overwritten.
++
++| Current status | `PUT` (quantity) | `POST …/confirm` | `POST …/cancel` |
++|---|---|---|---|
++| `PENDING` | Allowed. Stock is checked again with Product Service; the price from creation is kept | → `CONFIRMED` | → `CANCELLED` |
++| `CONFIRMED` | `409` | `200`, unchanged | → `CANCELLED` within `orders.cancel-window` (30 min) of confirmation, then `409` |
++| `CANCELLED` | `409` | `409` | `200`, unchanged |
++
++- **`PUT` and Product Service:** not enough stock → `409`; the product was removed from the catalog → `409` "product no longer available"; Product Service down → `503`. Nothing is written in any of these cases.
++- **Repeating a confirm or cancel** that already happened returns the order unchanged, so a retry after a lost response is safe.
++- **For now the owner confirms and cancels.** Payment will take this over (#01 v2).
++
+ ## Configuration
+ 
+ <details>
+@@ -139,6 +156,8 @@ Sequence diagram: [architecture.md → Placing an order](../architecture.md#plac
+ | `spring.security.oauth2.resourceserver.jwt.audiences` | `order-service` |
+ | `product-service.base-url` | `http://localhost:8082` |
+ | `product-service.connect-timeout-ms` / `read-timeout-ms` | `2000` / `3000` |
++| `orders.cancel-window` | `30m`: how long after confirmation an order can still be cancelled |
++| `spring.jackson.deserialization.fail-on-unknown-properties` | `true`: unknown request fields → `400` |
+ 
+ Flyway migrations:
+ 
+@@ -146,6 +165,7 @@ Flyway migrations:
+ |---|---|
+ | `V1` | Creates `orders` |
+ | `V2` | Deletes all existing rows, adds `user_sub NOT NULL` and an index on it. Rows from before ownership existed had no owner and nothing correct to backfill |
++| `V3` | Adds `status_changed_at NOT NULL` (backfilled from `updated_at`) and an index on `(status, status_changed_at)`: the cancel window and stuck-row detection read it (ADR-0015, 0016) |
+ 
+ No secrets needed.
+ 
+diff --git a/docs/threat-model/risk-register.md b/docs/threat-model/risk-register.md
+index bd4c80d..c070904 100644
+--- a/docs/threat-model/risk-register.md
++++ b/docs/threat-model/risk-register.md
+@@ -41,7 +41,7 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
+ | T11 | Mass assignment on products | [product-service](stride/product-service.md) | T | — | | — | Verified (v1) | `CreateProductRequest`/`UpdateProductRequest` records; `ProductControllerSecurityTest.createProduct_withAdminRole_invalidPayload_returns400` |
+ | T12 | Unpaginated anonymous catalog reads | [product-service](stride/product-service.md) | D | 2/3/3/3/3 = **14 High** | | 2 (pagination, finding #3) → 6 (rate limit) | Open | |
+ | T13 | BOLA on orders | [order-service](stride/order-service.md) | E | — | | — | Verified (v1) | `OrderOwnershipTest.getById_anotherUsersOrder_returns404NotForbidden`, `update_anotherUsersOrder_returns404AndLeavesItUnchanged`, `delete_anotherUsersOrder_returns404AndKeepsIt` |
+-| T14 | Client sets its own price | [order-service](stride/order-service.md) | T | — | | — | Verified (v1) | `OrderProductLookupTest.createOrder_pricesFromProductServiceAndIgnoresClientSuppliedPrice` |
++| T14 | Client sets its own price | [order-service](stride/order-service.md) | T | — | | — | Verified (v1) | `OrderProductLookupTest.createOrder_pricesFromProductService`, `createOrder_clientSuppliedPrice_returns400AndCreatesNothing` (a price field is refused, since ADR-0016) |
+ | T15 | Client sets order status / quantity without stock check | [order-service](stride/order-service.md) | T | 2/3/3/1/2 = 11 Medium | | 6 (Phase 7, system-owned status) | Open | |
+ | T16 | Overselling (stock never decremented) | [order-service](stride/order-service.md) | T | 2/2/2/2/2 = 10 Medium | | 5 (`reserve-stock`) | Open | |
+ | T17 | Admin service account token nearly accepted by Order | [order-service](stride/order-service.md) | S | 2/1/1/1/1 = 6 Low | | 4 (realm: drop `orders:*` from realm default scopes) | Open | Blocked today by audience: `TokenValidationTest.tokenForAnotherService_returns401` |
+diff --git a/docs/threat-model/stride/order-service.md b/docs/threat-model/stride/order-service.md
+index 876fa02..12d7fe0 100644
+--- a/docs/threat-model/stride/order-service.md
++++ b/docs/threat-model/stride/order-service.md
+@@ -5,7 +5,7 @@ Legend, status values and how to update: [../README.md](../README.md). Diagram a
+ | ID | STRIDE | Threat | Control today | Gap |
+ |---|---|---|---|---|
+ | T13 | E | BOLA: read, change or delete another user's order by id | Owner in the query (`findByIdAndUserSub`), `404` not `403`. Tests: `OrderOwnershipTest` (get/update/delete another user's order → 404, unchanged), `OrderServiceTest.*ownedBySomeoneElse*` | — |
+-| T14 | T | Client sets its own price | No price field in `CreateOrderRequest`; `OrderProductLookupTest.createOrder_pricesFromProductServiceAndIgnoresClientSuppliedPrice` | — |
++| T14 | T | Client sets its own price | No price field in `CreateOrderRequest`; `OrderProductLookupTest.createOrder_pricesFromProductService`, `createOrder_clientSuppliedPrice_returns400AndCreatesNothing` (a price field is refused, since ADR-0016) | — |
+ | T15 | T | Client sets order status (`CONFIRMED`, `CANCELLED`) and changes quantity with `PUT` without a stock re-check | Bean Validation on `UpdateOrderRequest` only | Documented gap: status should belong to the system |
+ | T16 | T | Overselling: stock checked, never decremented; two orders race for the last unit | Check-at-order-time only | Documented gap; closed by #03's `reserve-stock` |
+ | T17 | S | Token from another client accepted. Near miss: `user-service-admin-client`'s token carries `orders:read`/`orders:write` (realm default scopes) **and** realm role `user` (via `default-roles-secure-shop`) — only the missing `order-service` audience stops it | `jwt.audiences=order-service`; `TokenValidationTest.tokenForAnotherService_returns401`, `tokenWithKeycloakDefaultAudienceOnly_returns401`; scope + role both required (`OrderControllerSecurityTest`, 8 cases) | Realm default client scopes hand `orders:*` to every client (open nit); audience is the single line of defence here |
+diff --git a/postman/order-service-curl.md b/postman/order-service-curl.md
+index 89b6dd3..015ddfb 100644
+--- a/postman/order-service-curl.md
++++ b/postman/order-service-curl.md
+@@ -59,9 +59,20 @@ curl http://localhost:8080/orders/1 -H "Authorization: Bearer $TOKEN"
+ curl -X PUT http://localhost:8080/orders/1 \
+   -H "Authorization: Bearer $TOKEN" \
+   -H "Content-Type: application/json" \
+-  -d '{"quantity":5,"status":"CONFIRMED"}'
++  -d '{"quantity":5}'
+ ```
+ 
++Quantity only, while the order is `PENDING`; stock is checked again. Sending `status` gets `400` (ADR-0016).
++
++## Confirm or Cancel Order
++
++```bash
++curl -X POST http://localhost:8080/orders/1/confirm -H "Authorization: Bearer $TOKEN"
++curl -X POST http://localhost:8080/orders/1/cancel -H "Authorization: Bearer $TOKEN"
++```
++
++No body. Repeating either returns the order unchanged. A confirmed order can be cancelled for 30 minutes (`orders.cancel-window`); after that, `409`.
++
+ ## Delete Order
+ 
+ ```bash
+diff --git a/postman/secure-shop-platform.postman_collection.json b/postman/secure-shop-platform.postman_collection.json
+index f3ee2d8..281f03e 100644
+--- a/postman/secure-shop-platform.postman_collection.json
++++ b/postman/secure-shop-platform.postman_collection.json
+@@ -678,7 +678,7 @@
+             ],
+             "body": {
+               "mode": "raw",
+-              "raw": "{\n  \"quantity\": 5,\n  \"status\": \"CONFIRMED\"\n}"
++              "raw": "{\n  \"quantity\": 5\n}"
+             },
+             "url": {
+               "raw": "{{orderServiceBaseUrl}}/orders/{{orderId}}",
+@@ -692,6 +692,40 @@
+             }
+           }
+         },
++        {
++          "name": "Confirm Order",
++          "request": {
++            "method": "POST",
++            "url": {
++              "raw": "{{orderServiceBaseUrl}}/orders/{{orderId}}/confirm",
++              "host": [
++                "{{orderServiceBaseUrl}}"
++              ],
++              "path": [
++                "orders",
++                "{{orderId}}",
++                "confirm"
++              ]
++            }
++          }
++        },
++        {
++          "name": "Cancel Order",
++          "request": {
++            "method": "POST",
++            "url": {
++              "raw": "{{orderServiceBaseUrl}}/orders/{{orderId}}/cancel",
++              "host": [
++                "{{orderServiceBaseUrl}}"
++              ],
++              "path": [
++                "orders",
++                "{{orderId}}",
++                "cancel"
++              ]
++            }
++          }
++        },
+         {
+           "name": "Delete Order",
+           "request": {

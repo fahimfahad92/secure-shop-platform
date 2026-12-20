@@ -15,4 +15,4 @@
 
 **Fix direction:** when the parent moves to Boot ≥ 3.5.16, delete the property and its comment in all three POMs. Check that `./mvnw dependency:tree -Dincludes=org.testcontainers` shows the Boot-managed version (≥ 1.21.4) and that `verify` passes on CI.
 
-**When done:** mark it `Done`. Task: `Interview-Preparation/tasks/ci-testcontainers-docker-api/`.
+**When done:** mark it `Done`. Task: `tasks/completed/ci-testcontainers-docker-api/`.

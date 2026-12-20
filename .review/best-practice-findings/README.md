@@ -5,7 +5,7 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 **Rules**
 - **File:** `NNN-<slug>.md`, numbered in order, never reused. `#30` in other docs means `030-*.md`.
 - **Shape:** a header table (Status, Severity, Rule, Service), then Where, What, Why it matters, Fix direction, Understand first. Aim for ≤ ~40 lines; longer means it belongs in an ADR or a task.
-- **Progress** is recorded in the task (`Interview-Preparation/tasks/<slug>/`), not here: a finding gets a one-line pointer.
+- **Progress** is recorded in the task ([`tasks/<slug>/`](../../tasks/README.md)), not here: a finding gets a one-line pointer.
 - **Fixed:** set Status to `Done <date> (<commit>)` in the file and in this index, add a `**Status:** Done ...` line naming the commit, tests and task, then `git mv` the file to `done/` and update the link.
 - **New finding:** next number, new file, new row here.
 

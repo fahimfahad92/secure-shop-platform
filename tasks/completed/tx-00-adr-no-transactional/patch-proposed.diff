@@ -1,0 +1,234 @@
+diff --git a/.review/best-practices-findings.md b/.review/best-practices-findings.md
+index 5b87927..1e57fb2 100644
+--- a/.review/best-practices-findings.md
++++ b/.review/best-practices-findings.md
+@@ -61,6 +61,8 @@ Suggested order (changed 2026-11-14: #4 + #29 moved first, so the #30 ADR has it
+ 
+ **Why it matters:** Keycloak down or returns 5xx → profile row is gone, Keycloak user still exists. User can still log in, but `GET /users/me` returns 404 forever and re-registering fails with 409 (username taken in Keycloak). Existing test `delete_removesProfileThenKeycloakUser` only covers the happy path with mocks, so it can't catch this.
+ 
++**Decided by:** [ADR-0015](../docs/adr/0015-no-transactional-failures-recorded-as-state.md) (Proposed, 2026-11-22): no `@Transactional`, failures recorded as state. Fixed in task `tx-profile-delete`.
++
+ **Fix direction (revised 2026-11-08, follows #30: no `@Transactional`, failures recorded as state):** Mark the profile `DELETE_PENDING` (own commit), call Keycloak `deleteUser`, then delete the row. Keycloak fails → set `DELETE_FAILED` with the error and time, return `503`; the row and the account stay, the user can retry (`deleteUser` already treats `404` as done, so a retry is safe). Keycloak succeeds, row delete fails → the row stays `DELETE_PENDING` with no login behind it; log loudly with the `sub`, the same way `register()` logs an orphan. Tests: `deleteUser` throws → row `DELETE_FAILED`, account untouched; row delete fails → `DELETE_PENDING` and the log line; happy path → row gone. Rewrite the Javadoc ("the one we can roll back by simply failing" is false). `GET /users/me` on a `DELETE_PENDING`/`DELETE_FAILED` row: decide whether it reads as `404` or shows the status.
+ 
+ Rejected (original direction): `@Transactional` + `flush()` before the Keycloak call. It rolls the profile back on a Keycloak failure, but holds a DB connection and the row lock for the whole Keycloak call (#2's problem) and leaves no record that a delete failed (#30).
+@@ -83,6 +85,8 @@ Rejected (original direction): `@Transactional` + `flush()` before the Keycloak
+ 
+ **Why it matters:** Product Service timeouts are 2s connect + 3s read, so one slow call holds a connection up to ~5s. Hikari's default pool is 10. Ten concurrent orders against a slow Product Service exhaust the pool, and then *every* DB operation in order-service waits, including `GET /orders`, which doesn't touch Product Service at all. One slow dependency takes down unrelated endpoints.
+ 
++**Decided by:** [ADR-0015](../docs/adr/0015-no-transactional-failures-recorded-as-state.md) (Proposed, 2026-11-22); it replaces the ADR planned for this finding. Failed orders are listed with their status in `GET /orders`. Fixed in task `tx-order-create` (with #22).
++
+ **Fix direction (revised 2026-11-08, follows #30):** Remove the class-level `@Transactional` from `OrderService` (and the `readOnly` ones). In `create()`, save the order first as `PENDING` (own commit, connection returned), then call Product Service with no connection held, then update it: `CONFIRMED` with the price, or a failure status (`REJECTED` for unknown product or not enough stock, `FAILED` for Product Service unavailable) with the reason and time. The API answers stay `400`/`409`/`503`, but every failed attempt now leaves a row. Do it together with #22 (reply validation is one more failure reason). Needs a migration: new status values (the `CHECK` on `status` lists only `PENDING`, `CONFIRMED`, `CANCELLED`) and a `failure_reason` column. Decide how failed orders show in `GET /orders` (hidden, or listed with their status).
+ 
+ Rejected (original direction): splitting into an orchestrating method plus a `@Transactional` persist method on another bean. It fixes the connection hold but keeps transactions, and a failure still leaves nothing behind (#30).
+@@ -606,6 +610,8 @@ This is regression protection, not the T7 fix: the step 4 startup guard (refuse
+ 
+ **Breakdown (2026-11-08):** one task per method, tracked in `Interview-Preparation/tasks/` (`/task-workflow <slug>`): `tx-00-adr-no-transactional` first (the ADR, and class-level `@Transactional` moved onto each method so the parts stay independent), then one task per method: Order `create` (with #2, #22), `getAll`, `getById`, `update`, `delete`; Product `create`, `getAll`, `getById`, `update`, `delete`; Profile `register`, `getBySub`, `update`, `delete` (with #1); `tx-99-archunit-no-transactional` last.
+ 
++**Progress (2026-11-22, `tx-00`):** [ADR-0015](../docs/adr/0015-no-transactional-failures-recorded-as-state.md) drafted, `Proposed`. Option B: no exception at all, `readOnly` included. Failed rows are listed with their status and kept; stuck `PENDING` rows are detected, not reaped. #1 and #2 now point to it. The class-level `@Transactional` on `OrderService` and `ProductService` has moved onto each write method, with no behaviour change. Stays Open until `tx-99`.
++
+ **When done:** ADR in `docs/adr/`; mark it `Done`; #1 and #2 reference the ADR.
+ 
+ </details>
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+index 1991e54..da466c3 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
+  * to be the token of the user who owns the order.
+  */
+ @Service
+-@Transactional
+ public class OrderService {
+ 
+     private final OrderRepository orderRepository;
+@@ -29,6 +28,7 @@ public class OrderService {
+         this.productClient = productClient;
+     }
+ 
++    @Transactional
+     public Order create(String userSub, CreateOrderRequest request) {
+         ProductSnapshot product = productClient.fetchProduct(request.productId());
+         if (product.stock() < request.quantity()) {
+@@ -57,6 +57,7 @@ public class OrderService {
+                 .orElseThrow(() -> new OrderNotFoundException(id));
+     }
+ 
++    @Transactional
+     public Order update(String userSub, Long id, UpdateOrderRequest request) {
+         Order order = getById(userSub, id);
+         order.setQuantity(request.quantity());
+@@ -65,6 +66,7 @@ public class OrderService {
+         return orderRepository.save(order);
+     }
+ 
++    @Transactional
+     public void delete(String userSub, Long id) {
+         Order order = getById(userSub, id);
+         orderRepository.delete(order);
+diff --git a/backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java b/backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java
+index d41aafa..df99525 100644
+--- a/backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java
++++ b/backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java
+@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ @Service
+-@Transactional
+ public class ProductService {
+ 
+     private final ProductRepository productRepository;
+@@ -19,6 +18,7 @@ public class ProductService {
+         this.productRepository = productRepository;
+     }
+ 
++    @Transactional
+     public Product create(CreateProductRequest request) {
+         Product product = new Product();
+         product.setName(request.name());
+@@ -38,6 +38,7 @@ public class ProductService {
+         return productRepository.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+     }
+ 
++    @Transactional
+     public Product update(Long id, UpdateProductRequest request) {
+         Product product = getById(id);
+         product.setName(request.name());
+@@ -47,6 +48,7 @@ public class ProductService {
+         return productRepository.save(product);
+     }
+ 
++    @Transactional
+     public void delete(Long id) {
+         Product product = getById(id);
+         productRepository.delete(product);
+diff --git a/docs/adr/0015-no-transactional-failures-recorded-as-state.md b/docs/adr/0015-no-transactional-failures-recorded-as-state.md
+new file mode 100644
+index 0000000..b7b2fa5
+--- /dev/null
++++ b/docs/adr/0015-no-transactional-failures-recorded-as-state.md
+@@ -0,0 +1,113 @@
++# 0015. No `@Transactional`; failures recorded as state
++
++| | |
++|---|---|
++| Status | Proposed |
++| Date | 2026-11-22 |
++| Category | architecture |
++| Impact | high |
++| Deciders | Fahim |
++| Step | 2 (review findings) |
++| Drivers | Finding #30 (decision), #2 (HTTP call inside a DB transaction), #1 (profile delete can't roll back), #22; T18 (connection pool drained by slow Product calls, 10 Medium), T21 (Keycloak user / profile out of sync, 6 Low) |
++| Supersedes | — |
++| Superseded by | — |
++
++## Context and problem statement
++
++`OrderService` and `ProductService` are `@Transactional` at class level, so every public method runs in one transaction. `JpaTransactionManager` takes a connection from the pool when the transaction begins and returns it at commit. In `OrderService.create` that window includes `productClient.fetchProduct`, an HTTP call to Product Service with a 2 s connect and 3 s read timeout. A slow Product Service therefore holds Order Service's connections, and once the pool (5 connections since #29) is empty, `GET /orders`, which never calls Product Service, waits too and then gets `503` (T18, finding #2).
++
++A rollback also leaves nothing behind. An order that failed on stock or on an unreachable Product Service is gone: nothing shows that it was tried, why it failed or how often. The calls that matter most were never inside a DB transaction anyway: Keycloak in `ProfileService.register` and `delete`, and Product Service in `create`. `register` already handles that by compensating and logging instead of rolling back.
++
++Should services keep using Spring's declarative transactions, or should each repository call commit on its own, with failures recorded in the data?
++
++## Decision drivers
++
++- **No connection held across remote or slow code.** A connection should be out of the pool only while a statement runs.
++- **Failures stay visible.** A failed attempt should leave a row that can be queried, with a reason and a time.
++- **One rule that a test can enforce.** It should be checked by ArchUnit, not by review.
++- **Honesty about what a local transaction covers.** It never covered the remote calls or lost updates (#8).
++
++## Considered options
++
++| Option | Pros | Cons |
++|---|---|---|
++| **A. No `@Transactional`, with one exception:** a local multi-statement unit (read or write) with no remote call inside may use a method-level transaction | Keeps atomicity where it is cheap: an order and its lines, or a future outbox row and its entity. Reads that must agree can use `REPEATABLE_READ` | Two rules to learn. `tx-99`'s ArchUnit rule needs an allow-list, and the exception tends to grow. No write needs it today |
++| **B. No `@Transactional` and no exception** (chosen) | One rule, trivially enforced. Every write today is a single `save` or `delete`, so it costs nothing now | A future multi-row write needs a status for each partial state, or a new ADR. An outbox is impossible without a transaction, which is the revisit trigger |
++| C. Keep transactions and ban only remote calls inside them (the ADR originally planned for #2): split `create` into an orchestrator and a `@Transactional` persist method on another bean | Smallest change; conventional Spring; atomic local writes | A failure still leaves no trace, which was the main reason for #30. The ban on remote calls is easy to break without noticing, because a call two levels down is still inside the transaction |
++| D. Do nothing | No work | T18 stays open; #1 and #2 stay unfixed |
++
++## Decision outcome
++
++**Option B.** Services don't use `@Transactional`: not on classes, not on methods, and not as `readOnly`.
++
++- **Each repository call commits on its own.** Spring Data's `SimpleJpaRepository` runs each call in its own short transaction (`readOnly` for queries) and returns the connection at commit.
++- **`spring.jpa.open-in-view=false`** is part of the rule. With OSIV on, the request-scoped `EntityManager` would keep the first query's connection until the response is written, with or without `@Transactional`.
++- **Every change is saved explicitly** with `save()` or `delete()`. Nothing relies on dirty checking, because there is no persistence context that outlives the call.
++- **Reads that must agree** use one query (a join or a fetch join), never a method transaction.
++- **Status model.** An aggregate whose operation can fail part-way has a `status` column: `PENDING` → a terminal success value, or `FAILED` / `REJECTED` with `failure_reason` and `status_changed_at`. Each aggregate's concrete values and its Flyway migration are decided in its own task (`tx-order-create`, `tx-profile-delete`).
++- **Failed rows are listed with their status** in list endpoints such as `GET /orders`. The history is the point.
++- **Retention:** failure rows are kept. A purge rule waits for the revisit trigger.
++- **Logging.** Every recorded failure logs the aggregate id, the owner's `sub`, the new status, the failing dependency and the cause, at WARN for an expected rejection and at ERROR for an outage. The request ID joins these fields once #33 adds it.
++- **Stuck `PENDING` rows.** When the failure itself can't be written (the DB is down, or the process dies between the `PENDING` insert and the final update), the row stays `PENDING` with no reason. Such rows are found by `status_changed_at` older than a threshold, and the failed write is logged at ERROR. There is no reaper yet.
++
++## One-minute answer
++
++Our services don't use `@Transactional`. Each repository call commits on its own, and a failure is written down as a row status with a reason instead of being rolled back. We do this because a transaction held a DB connection through a remote call, so one slow dependency could drain the pool, and a rollback erased every trace of what failed. The cost: two writes are no longer atomic, which is fine while every write is one row, and a crash in the middle leaves a `PENDING` row that we have to detect.
++
++## Consequences
++
++### Positive
++
++- A connection leaves the pool only for one statement. A slow Product or Keycloak call can't hold it, which fixes T18 once `tx-order-create` lands.
++- Every failed attempt is a row that can be queried, counted and shown to the user.
++- One rule, enforced by ArchUnit (`tx-99`) with no allow-list.
++- The same pattern as `ProfileService.register` (compensate and record), now applied everywhere.
++
++### Negative (residual risk)
++
++- **No atomic multi-row writes.** Two `save` calls commit separately, so a crash between them leaves half the change. Today every write is one row (`OrderService`, `ProductService`, `ProfileService`), so nothing is affected.
++- **Stuck `PENDING` rows** when the failure can't be recorded. They are detected (threshold + ERROR log), not repaired. Alerting comes with step 6 observability.
++- **No consistent snapshot across two reads.** Harmless while every read is one query. Under Postgres' default `READ COMMITTED`, a method transaction wouldn't have given one either.
++- **Lost updates** are not prevented. A transaction never prevented them; optimistic locking (`@Version`, #8) does.
++- **Failure rows grow** without a purge rule.
++- **`save` on a detached entity becomes `merge`:** a SELECT plus an UPDATE for each write.
++- **Row-level security costs more.** The RLS migration path in [0003](0003-gateway-checks-session-services-enforce-rules.md) and [0004](0004-owner-from-token-sub-404-for-others.md) sets the caller's `sub` with `SET LOCAL` per transaction. With one transaction per repository call, that has to happen inside every repository call, for example in a connection-preparing hook.
++- **[0005](0005-price-from-the-catalog-never-from-the-client.md)'s consequence "The HTTP call runs inside the database transaction"** becomes stale once `tx-order-create` lands. 0005 is Accepted and its decision doesn't change, so it is not edited; this ADR records the change.
++
++## Verification
++
++- Today:
++  - `OrderServiceApplicationTests`, `ProductServiceApplicationTests` and `UserServiceApplicationTests`: `openInViewIsOff` and `poolIsConfigured`
++  - `spring.datasource.hikari.leak-detection-threshold=2000` in every service's `application.properties`, so a connection held for over 2 s logs a leak warning, in tests too
++- Planned, in the per-method tasks of finding #30:
++  - each removes one annotation and adds the tests for its status rows (for example, a failed order leaves a `FAILED` / `REJECTED` row)
++  - `tx-99-archunit-no-transactional` adds an ArchUnit rule per service: no class or method in `..service..` or `..controller..` is annotated with `@Transactional`
++
++  This section gets the test names when those tasks land.
++
++## Migration path
++
++1. Prep: class-level annotations moved onto each method, with no behaviour change (this ADR's PR).
++2. Per method, one task each: Order `create` (with #2, #22: `PENDING` first, new statuses, `failure_reason`), `getAll`, `getById`, `update`, `delete`; Product `create`, `getAll`, `getById`, `update`, `delete`; Profile `register`, `getBySub`, `update`, `delete` (with #1: `DELETE_PENDING` / `DELETE_FAILED`).
++3. `tx-99`: the ArchUnit rule, after which finding #30 is closed.
++
++Reversal: put the annotations back. The status columns stay useful either way, so no data migration is needed.
++
++## Revisit trigger
++
++- **A feature needs two rows written atomically:** an outbox row with its entity, order lines, or a stock reservation with its order. Write a superseding ADR, most likely Option A's exception, or a Saga orchestrator.
++- **Stuck `PENDING` rows show up** in step 6 observability (any row older than the threshold): add a reaper that marks them `FAILED` with reason `stale`.
++- **A failure table passes 1 M rows:** add a retention or purge rule.
++- **Row-level security is adopted:** settle where `SET LOCAL` runs.
++
++## Related
++
++- [0003](0003-gateway-checks-session-services-enforce-rules.md), [0004](0004-owner-from-token-sub-404-for-others.md): the RLS migration path (see Negative)
++- [0005](0005-price-from-the-catalog-never-from-the-client.md): the "HTTP call inside the transaction" consequence this ADR makes stale
++- [0008](0008-schema-per-service-on-one-postgres.md): one Postgres, schema per service; the pool limits that T18 is about
++- Findings #1, #2, #4, #8, #21, #22, #29, #31, #33 in [`.review/best-practices-findings.md`](../../.review/best-practices-findings.md)
++
++## Review record
++
++| Round | Date | Reviewer | Score | Verdict |
++|---|---|---|---|---|
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 7fa45a6..80c2c2c 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -23,6 +23,7 @@ Target: 8/10
+ | [0012](0012-accept-single-keycloak-instance.md) | Accepted risk: single Keycloak instance (T30) | security | normal | Accepted | 8.5 | 1 (#05) |
+ | [0013](0013-accept-unencrypted-pii-at-rest.md) | Accepted risk: profile PII unencrypted at rest (T33) | security | normal | Accepted | 9.5 | 1 (#05) |
+ | [0014](0014-accept-no-tls-local-rnd.md) | Accepted risk: no TLS on any flow, local R&D only (T1, T37, T38, T39) | security | high | Accepted (override) | 8.5 | 1 (#05) |
++| [0015](0015-no-transactional-failures-recorded-as-state.md) | No `@Transactional`; failures recorded as state | architecture | high | Proposed | — | 2 (review findings) |
+ 
+ 0001 to 0011 are retroactive: they record decisions #01 v1 already made. 0012 to 0014 accept risks from the [threat model](../threat-model/risk-register.md).
+ 

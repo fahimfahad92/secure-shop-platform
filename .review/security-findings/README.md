@@ -13,7 +13,7 @@ One file per finding, from `/spring-api-security-review`. Open findings sit in t
   - Service
 
   Aim for ≤ ~40 lines.
-- **Progress** is recorded in the task (`Interview-Preparation/tasks/<slug>/`), not here. A finding gets a one-line pointer.
+- **Progress** is recorded in the task ([`tasks/<slug>/`](../../tasks/README.md)), not here. A finding gets a one-line pointer.
 - **Fixed:**
   1. Set Status to `Done <date> (<commit>)` in the file and in this index.
   2. Add a `**Status:** Done ...` line naming the commit, the test and the task.

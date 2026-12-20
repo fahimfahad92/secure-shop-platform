@@ -1,0 +1,276 @@
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java
+index 5b67e33..2212d81 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/GlobalExceptionHandler.java
+@@ -1,10 +1,15 @@
+ package com.fahim.orderservice.exception;
+ 
++import java.sql.SQLTransientConnectionException;
+ import java.time.Instant;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.transaction.CannotCreateTransactionException;
+ import org.springframework.web.bind.MethodArgumentNotValidException;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.RestControllerAdvice;
+@@ -12,6 +17,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
+ @RestControllerAdvice
+ public class GlobalExceptionHandler {
+ 
++    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
++
+     @ExceptionHandler(OrderNotFoundException.class)
+     public ResponseEntity<Map<String, Object>> handleNotFound(OrderNotFoundException ex) {
+         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+@@ -57,6 +64,37 @@ public class GlobalExceptionHandler {
+                 .body(body(HttpStatus.BAD_REQUEST, message));
+     }
+ 
++    /**
++     * No transaction could start. A pool timeout (every connection busy for longer than {@code
++     * spring.datasource.hikari.connection-timeout}) is load, so it is a {@code 503} the client can
++     * retry; anything else (Postgres down, wrong credentials) is a fault and stays a {@code 500}.
++     * Neither answer exposes pool or SQL details. Finding #29.
++     */
++    @ExceptionHandler(CannotCreateTransactionException.class)
++    public ResponseEntity<Map<String, Object>> handleNoTransaction(
++            CannotCreateTransactionException ex) {
++        if (isPoolTimeout(ex)) {
++            log.warn(
++                    "No database connection free within the pool timeout: {}",
++                    ex.getMostSpecificCause().getMessage());
++            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
++                    .header(HttpHeaders.RETRY_AFTER, "1")
++                    .body(body(HttpStatus.SERVICE_UNAVAILABLE, "Database busy, try again"));
++        }
++        log.error("Could not open a database transaction", ex);
++        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
++                .body(body(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error"));
++    }
++
++    private static boolean isPoolTimeout(Throwable ex) {
++        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
++            if (cause instanceof SQLTransientConnectionException) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private Map<String, Object> body(HttpStatus status, String message) {
+         Map<String, Object> body = new LinkedHashMap<>();
+         body.put("timestamp", Instant.now());
+diff --git a/backend/order-service/src/main/resources/application.properties b/backend/order-service/src/main/resources/application.properties
+index 48d6f51..09c8eda 100644
+--- a/backend/order-service/src/main/resources/application.properties
++++ b/backend/order-service/src/main/resources/application.properties
+@@ -8,6 +8,20 @@ spring.jpa.hibernate.ddl-auto=validate
+ spring.jpa.properties.hibernate.default_schema=order_schema
+ spring.jpa.show-sql=true
+ 
++# No Open Session in View: a connection is held only while a repository call (or a transaction)
++# runs, not for the whole request. Finding #4; precondition for ADR-0015 (no @Transactional).
++spring.jpa.open-in-view=false
++
++# HikariCP, sized for 3 services on one local Postgres. Finding #29; values in docs/development.md.
++spring.datasource.hikari.pool-name=order-service-pool
++spring.datasource.hikari.maximum-pool-size=5
++spring.datasource.hikari.minimum-idle=2
++# Fail fast with 503 instead of tying up a web thread for Hikari's default 30 s.
++spring.datasource.hikari.connection-timeout=3000
++# Logs a WARN with the borrowing stack trace for any connection held over 2 s. On in every
++# environment, tests included: it is how ADR-0015 checks that no connection is held across slow work.
++spring.datasource.hikari.leak-detection-threshold=2000
++
+ spring.flyway.schemas=order_schema
+ spring.flyway.default-schema=order_schema
+ 
+diff --git a/backend/product-service/src/main/java/com/fahim/productservice/exception/GlobalExceptionHandler.java b/backend/product-service/src/main/java/com/fahim/productservice/exception/GlobalExceptionHandler.java
+index 5061f2e..d6b812f 100644
+--- a/backend/product-service/src/main/java/com/fahim/productservice/exception/GlobalExceptionHandler.java
++++ b/backend/product-service/src/main/java/com/fahim/productservice/exception/GlobalExceptionHandler.java
+@@ -1,10 +1,15 @@
+ package com.fahim.productservice.exception;
+ 
++import java.sql.SQLTransientConnectionException;
+ import java.time.Instant;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.transaction.CannotCreateTransactionException;
+ import org.springframework.web.bind.MethodArgumentNotValidException;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.RestControllerAdvice;
+@@ -12,6 +17,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
+ @RestControllerAdvice
+ public class GlobalExceptionHandler {
+ 
++    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
++
+     @ExceptionHandler(ProductNotFoundException.class)
+     public ResponseEntity<Map<String, Object>> handleNotFound(ProductNotFoundException ex) {
+         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+@@ -30,6 +37,37 @@ public class GlobalExceptionHandler {
+                 .body(body(HttpStatus.BAD_REQUEST, message));
+     }
+ 
++    /**
++     * No transaction could start. A pool timeout (every connection busy for longer than {@code
++     * spring.datasource.hikari.connection-timeout}) is load, so it is a {@code 503} the client can
++     * retry; anything else (Postgres down, wrong credentials) is a fault and stays a {@code 500}.
++     * Neither answer exposes pool or SQL details. Finding #29.
++     */
++    @ExceptionHandler(CannotCreateTransactionException.class)
++    public ResponseEntity<Map<String, Object>> handleNoTransaction(
++            CannotCreateTransactionException ex) {
++        if (isPoolTimeout(ex)) {
++            log.warn(
++                    "No database connection free within the pool timeout: {}",
++                    ex.getMostSpecificCause().getMessage());
++            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
++                    .header(HttpHeaders.RETRY_AFTER, "1")
++                    .body(body(HttpStatus.SERVICE_UNAVAILABLE, "Database busy, try again"));
++        }
++        log.error("Could not open a database transaction", ex);
++        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
++                .body(body(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error"));
++    }
++
++    private static boolean isPoolTimeout(Throwable ex) {
++        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
++            if (cause instanceof SQLTransientConnectionException) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private Map<String, Object> body(HttpStatus status, String message) {
+         Map<String, Object> body = new LinkedHashMap<>();
+         body.put("timestamp", Instant.now());
+diff --git a/backend/product-service/src/main/resources/application.properties b/backend/product-service/src/main/resources/application.properties
+index 54f3370..11ccb1e 100644
+--- a/backend/product-service/src/main/resources/application.properties
++++ b/backend/product-service/src/main/resources/application.properties
+@@ -10,6 +10,20 @@ spring.jpa.hibernate.ddl-auto=validate
+ spring.jpa.properties.hibernate.default_schema=product_schema
+ spring.jpa.show-sql=true
+ 
++# No Open Session in View: a connection is held only while a repository call (or a transaction)
++# runs, not for the whole request. Finding #4; precondition for ADR-0015 (no @Transactional).
++spring.jpa.open-in-view=false
++
++# HikariCP, sized for 3 services on one local Postgres. Finding #29; values in docs/development.md.
++spring.datasource.hikari.pool-name=product-service-pool
++spring.datasource.hikari.maximum-pool-size=5
++spring.datasource.hikari.minimum-idle=2
++# Fail fast with 503 instead of tying up a web thread for Hikari's default 30 s.
++spring.datasource.hikari.connection-timeout=3000
++# Logs a WARN with the borrowing stack trace for any connection held over 2 s. On in every
++# environment, tests included: it is how ADR-0015 checks that no connection is held across slow work.
++spring.datasource.hikari.leak-detection-threshold=2000
++
+ spring.flyway.schemas=product_schema
+ spring.flyway.default-schema=product_schema
+ 
+diff --git a/backend/user-service/src/main/java/com/fahim/userservice/exception/GlobalExceptionHandler.java b/backend/user-service/src/main/java/com/fahim/userservice/exception/GlobalExceptionHandler.java
+index 6ca3a35..af1fcdb 100644
+--- a/backend/user-service/src/main/java/com/fahim/userservice/exception/GlobalExceptionHandler.java
++++ b/backend/user-service/src/main/java/com/fahim/userservice/exception/GlobalExceptionHandler.java
+@@ -1,10 +1,15 @@
+ package com.fahim.userservice.exception;
+ 
++import java.sql.SQLTransientConnectionException;
+ import java.time.Instant;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
++import org.slf4j.Logger;
++import org.slf4j.LoggerFactory;
++import org.springframework.http.HttpHeaders;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.transaction.CannotCreateTransactionException;
+ import org.springframework.web.bind.MethodArgumentNotValidException;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.RestControllerAdvice;
+@@ -12,6 +17,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
+ @RestControllerAdvice
+ public class GlobalExceptionHandler {
+ 
++    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
++
+     @ExceptionHandler(ProfileNotFoundException.class)
+     public ResponseEntity<Map<String, Object>> handleNotFound(ProfileNotFoundException ex) {
+         return ResponseEntity.status(HttpStatus.NOT_FOUND)
+@@ -44,6 +51,37 @@ public class GlobalExceptionHandler {
+                 .body(body(HttpStatus.BAD_REQUEST, message));
+     }
+ 
++    /**
++     * No transaction could start. A pool timeout (every connection busy for longer than {@code
++     * spring.datasource.hikari.connection-timeout}) is load, so it is a {@code 503} the client can
++     * retry; anything else (Postgres down, wrong credentials) is a fault and stays a {@code 500}.
++     * Neither answer exposes pool or SQL details. Finding #29.
++     */
++    @ExceptionHandler(CannotCreateTransactionException.class)
++    public ResponseEntity<Map<String, Object>> handleNoTransaction(
++            CannotCreateTransactionException ex) {
++        if (isPoolTimeout(ex)) {
++            log.warn(
++                    "No database connection free within the pool timeout: {}",
++                    ex.getMostSpecificCause().getMessage());
++            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
++                    .header(HttpHeaders.RETRY_AFTER, "1")
++                    .body(body(HttpStatus.SERVICE_UNAVAILABLE, "Database busy, try again"));
++        }
++        log.error("Could not open a database transaction", ex);
++        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
++                .body(body(HttpStatus.INTERNAL_SERVER_ERROR, "Internal error"));
++    }
++
++    private static boolean isPoolTimeout(Throwable ex) {
++        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
++            if (cause instanceof SQLTransientConnectionException) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     private Map<String, Object> body(HttpStatus status, String message) {
+         Map<String, Object> body = new LinkedHashMap<>();
+         body.put("timestamp", Instant.now());
+diff --git a/backend/user-service/src/main/resources/application.properties b/backend/user-service/src/main/resources/application.properties
+index f60d6de..9818146 100644
+--- a/backend/user-service/src/main/resources/application.properties
++++ b/backend/user-service/src/main/resources/application.properties
+@@ -10,6 +10,20 @@ spring.jpa.hibernate.ddl-auto=validate
+ spring.jpa.properties.hibernate.default_schema=user_schema
+ spring.jpa.show-sql=true
+ 
++# No Open Session in View: a connection is held only while a repository call (or a transaction)
++# runs, not for the whole request. Finding #4; precondition for ADR-0015 (no @Transactional).
++spring.jpa.open-in-view=false
++
++# HikariCP, sized for 3 services on one local Postgres. Finding #29; values in docs/development.md.
++spring.datasource.hikari.pool-name=user-service-pool
++spring.datasource.hikari.maximum-pool-size=5
++spring.datasource.hikari.minimum-idle=2
++# Fail fast with 503 instead of tying up a web thread for Hikari's default 30 s.
++spring.datasource.hikari.connection-timeout=3000
++# Logs a WARN with the borrowing stack trace for any connection held over 2 s. On in every
++# environment, tests included: it is how ADR-0015 checks that no connection is held across slow work.
++spring.datasource.hikari.leak-detection-threshold=2000
++
+ spring.flyway.schemas=user_schema
+ spring.flyway.default-schema=user_schema
+ 

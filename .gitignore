@@ -2,3 +2,6 @@ docker/postgres-data/
 docker/keycloak-data/
 /.idea/
 docker/.env
+
+# Interview drill notes: kept local, backed up in the private Interview-Preparation repo (drills/)
+tasks/**/drill.md
