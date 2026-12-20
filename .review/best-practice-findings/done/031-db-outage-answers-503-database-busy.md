@@ -7,7 +7,7 @@
 | Rule | SB-API |
 | Service | order, product, user |
 
-**Status:** Done 2026-11-14, commit `82e0c92` on `review-findings`. Busy and unreachable both answer `503` "Service temporarily unavailable, try again later" with no database detail or stack trace; the log tells them apart: WARN `DB pool exhausted` (Hikari timeout without a cause) vs. ERROR `DB unreachable` with the cause's stack. Other failures stay `500` "Internal error". Tests: `GlobalExceptionHandlerTest` (busy, unreachable, other; body has only the 4 generic keys) and `PoolTimeoutTest` (no `trace`/`exception`). Manual check with Postgres stopped: `503` generic body after 3.0 s, ERROR with `PSQLException: Connection to localhost:5432 refused`; back to `200` after a restart. Task: `Interview-Preparation/tasks/db-failure-generic-error-log-levels/`.
+**Status:** Done 2026-11-14, commit `82e0c92` on `review-findings`. Busy and unreachable both answer `503` "Service temporarily unavailable, try again later" with no database detail or stack trace; the log tells them apart: WARN `DB pool exhausted` (Hikari timeout without a cause) vs. ERROR `DB unreachable` with the cause's stack. Other failures stay `500` "Internal error". Tests: `GlobalExceptionHandlerTest` (busy, unreachable, other; body has only the 4 generic keys) and `PoolTimeoutTest` (no `trace`/`exception`). Manual check with Postgres stopped: `503` generic body after 3.0 s, ERROR with `PSQLException: Connection to localhost:5432 refused`; back to `200` after a restart. Task: `tasks/completed/db-failure-generic-error-log-levels/`.
 
 **Where:** `GlobalExceptionHandler#handleNoTransaction` and `isPoolTimeout` in order-, product- and user-service (added by #29, commit `97b7dca`)
 

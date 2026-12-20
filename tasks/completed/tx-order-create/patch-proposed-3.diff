@@ -1,0 +1,215 @@
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/dto/OrderResponse.java b/backend/order-service/src/main/java/com/fahim/orderservice/dto/OrderResponse.java
+index 6ed5d26..d16dc11 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/dto/OrderResponse.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/dto/OrderResponse.java
+@@ -12,6 +12,7 @@ public record OrderResponse(
+         BigDecimal unitPrice,
+         BigDecimal totalPrice,
+         OrderStatus status,
++        String failureReason,
+         Instant createdAt,
+         Instant updatedAt) {
+ 
+@@ -23,6 +24,7 @@ public record OrderResponse(
+                 order.getUnitPrice(),
+                 order.getTotalPrice(),
+                 order.getStatus(),
++                order.getFailureReason(),
+                 order.getCreatedAt(),
+                 order.getUpdatedAt());
+     }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java
+index f9404fd..adb69fd 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductNoLongerAvailableException.java
+@@ -1,13 +1,18 @@
+ package com.fahim.orderservice.exception;
+ 
+ /**
+- * The order's product has been removed from the catalog since the order was placed, so its quantity
+- * can't be changed. A 409, not the 400 of an unknown product on create: the request is well-formed,
+- * the order's state is what prevents it.
++ * The order's product has been removed from the catalog since the order was placed, so the order
++ * has been rejected (ADR-0016). A 409, not the 400 of an unknown product on create: the request is
++ * well-formed, the order's state is what prevents it.
+  */
+ public class ProductNoLongerAvailableException extends RuntimeException {
+ 
+-    public ProductNoLongerAvailableException(Long productId) {
+-        super("Product " + productId + " is no longer available");
++    public ProductNoLongerAvailableException(Long productId, Long orderId) {
++        super(
++                "Product "
++                        + productId
++                        + " is no longer available; order "
++                        + orderId
++                        + " has been rejected");
+     }
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java b/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
+index 7c9b6cc..544001d 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
+@@ -54,6 +54,14 @@ public class Order {
+     @Column(nullable = false)
+     private Instant statusChangedAt;
+ 
++    /**
++     * Why the order was {@link OrderStatus#REJECTED}, as {@code CODE: message} (e.g. {@code
++     * PRODUCT_REMOVED: Product 7 is no longer available}). {@code null} for every other status. Set
++     * only by {@code OrderRepository.reject}.
++     */
++    @Column(length = 500)
++    private String failureReason;
++
+     /**
+      * A placed order: priced from the catalog (ADR-0005) and {@code PENDING}. It is created only
+      * after Product Service has answered and the stock check passed, so every row is priced
+@@ -146,4 +154,8 @@ public class Order {
+     public Instant getStatusChangedAt() {
+         return statusChangedAt;
+     }
++
++    public String getFailureReason() {
++        return failureReason;
++    }
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/model/OrderStatus.java b/backend/order-service/src/main/java/com/fahim/orderservice/model/OrderStatus.java
+index b770018..cac2f42 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/model/OrderStatus.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/model/OrderStatus.java
+@@ -3,5 +3,11 @@ package com.fahim.orderservice.model;
+ public enum OrderStatus {
+     PENDING,
+     CONFIRMED,
+-    CANCELLED
++    CANCELLED,
++    /**
++     * The order's product was removed from the catalog after the order was placed (ADR-0016).
++     * System-owned and terminal (ADR-0015): no request sets it, and nothing changes the order
++     * afterwards. The reason is in {@code failureReason}.
++     */
++    REJECTED
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java b/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java
+index 2a94745..64b4385 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/repository/OrderRepository.java
+@@ -83,4 +83,21 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
+             @Param("userSub") String userSub,
+             @Param("now") Instant now,
+             @Param("cutoff") Instant cutoff);
++
++    /** {@code PENDING} → {@code REJECTED} with a reason: the order's product was removed. */
++    @Modifying
++    @Transactional
++    @Query(
++            """
++            UPDATE Order o
++               SET o.status = com.fahim.orderservice.model.OrderStatus.REJECTED,
++                   o.failureReason = :reason, o.statusChangedAt = :now, o.updatedAt = :now
++             WHERE o.id = :id AND o.userSub = :userSub
++               AND o.status = com.fahim.orderservice.model.OrderStatus.PENDING
++            """)
++    int reject(
++            @Param("id") Long id,
++            @Param("userSub") String userSub,
++            @Param("reason") String reason,
++            @Param("now") Instant now);
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+index c9e135e..2ebff73 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+@@ -114,12 +114,7 @@ public class OrderService {
+         try {
+             product = productClient.fetchProduct(order.getProductId());
+         } catch (ProductNotFoundException ex) {
+-            log.warn(
+-                    "Order {} of {}: quantity change refused, product {} no longer exists",
+-                    id,
+-                    userSub,
+-                    order.getProductId());
+-            throw new ProductNoLongerAvailableException(order.getProductId());
++            throw rejectProductRemoved(userSub, order, "change the quantity of");
+         }
+         if (product.stock() < request.quantity()) {
+             throw new InsufficientStockException(
+@@ -139,8 +134,26 @@ public class OrderService {
+                 current -> refuse(current, "change the quantity of"));
+     }
+ 
+-    /** {@code PENDING} → {@code CONFIRMED}. Confirming a confirmed order changes nothing. */
++    /**
++     * {@code PENDING} → {@code CONFIRMED}. Confirming a confirmed order changes nothing and makes
++     * no Product call. Before confirming, Product Service is asked whether the product still exists
++     * (existence only; stock is checked at create and {@code PUT}): a removed product rejects the
++     * order instead. No connection is held during the call.
++     */
+     public Order confirm(String userSub, Long id) {
++        Order order = getById(userSub, id);
++        if (order.getStatus() == OrderStatus.CONFIRMED) {
++            return order;
++        }
++        if (order.getStatus() != OrderStatus.PENDING) {
++            throw refuse(order, "confirm");
++        }
++        try {
++            productClient.fetchProduct(order.getProductId());
++        } catch (ProductNotFoundException ex) {
++            throw rejectProductRemoved(userSub, order, "confirm");
++        }
++        // 0 rows: the order was cancelled while Product Service was answering.
+         return transition(
+                 userSub,
+                 id,
+@@ -200,6 +213,32 @@ public class OrderService {
+         return current;
+     }
+ 
++    /**
++     * The order's product has been removed from the catalog: {@code PENDING} → {@code REJECTED},
++     * with a {@code CODE: message} reason (ADR-0015, ADR-0016). Returns the {@code 409} to throw.
++     * If the order changed status meanwhile (e.g. a cancel), the refusal for that status is thrown
++     * instead.
++     */
++    private ProductNoLongerAvailableException rejectProductRemoved(
++            String userSub, Order order, String action) {
++        Long id = order.getId();
++        Long productId = order.getProductId();
++        String reason = "PRODUCT_REMOVED: Product " + productId + " is no longer available";
++        transition(
++                userSub,
++                id,
++                () -> orderRepository.reject(id, userSub, reason, clock.instant()),
++                OrderStatus.REJECTED,
++                current -> refuse(current, action));
++        log.warn(
++                "Order {} of {}: {} refused, product {} no longer exists; order rejected",
++                id,
++                userSub,
++                action,
++                productId);
++        return new ProductNoLongerAvailableException(productId, id);
++    }
++
+     private OrderStateConflictException cancelWindowClosed(Order order) {
+         log.warn(
+                 "Order {} of {}: cancel refused, window closed", order.getId(), order.getUserSub());
+diff --git a/backend/order-service/src/main/resources/db/migration/V5__order_rejected_status.sql b/backend/order-service/src/main/resources/db/migration/V5__order_rejected_status.sql
+new file mode 100644
+index 0000000..4dc2589
+--- /dev/null
++++ b/backend/order-service/src/main/resources/db/migration/V5__order_rejected_status.sql
+@@ -0,0 +1,11 @@
++-- REJECTED: the order's product was removed from the catalog after the order was placed
++-- (ADR-0016). System-owned and terminal (ADR-0015); failure_reason says why, as "CODE: message".
++-- V1 declared the status CHECK inline, so Postgres named it orders_status_check. No IF EXISTS:
++-- a wrong name must fail the migration, not leave the old CHECK in place.
++ALTER TABLE orders DROP CONSTRAINT orders_status_check;
++
++ALTER TABLE orders
++    ADD CONSTRAINT orders_status_check
++        CHECK (status IN ('PENDING', 'CONFIRMED', 'CANCELLED', 'REJECTED'));
++
++ALTER TABLE orders ADD COLUMN failure_reason VARCHAR(500);

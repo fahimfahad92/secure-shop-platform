@@ -1,0 +1,289 @@
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductClient.java b/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductClient.java
+index 90eabf0..ef2e629 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductClient.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/client/ProductClient.java
+@@ -1,5 +1,6 @@
+ package com.fahim.orderservice.client;
+ 
++import com.fahim.orderservice.exception.InvalidProductReplyException;
+ import com.fahim.orderservice.exception.ProductNotFoundException;
+ import com.fahim.orderservice.exception.ProductServiceUnavailableException;
+ import org.springframework.http.HttpStatus;
+@@ -7,10 +8,16 @@ import org.springframework.http.HttpStatusCode;
+ import org.springframework.stereotype.Component;
+ import org.springframework.web.client.ResourceAccessException;
+ import org.springframework.web.client.RestClient;
++import org.springframework.web.client.RestClientException;
+ 
+ /**
+  * Calls Product Service over plain HTTP with no credentials — v1 treats the internal network as
+  * trusted. This is the flagged retrofit point for project-ideas #03 (service-to-service security).
++ *
++ * <p>The reply is checked here, where it is read, so every caller gets the same checks (finding
++ * #22, T38): the product is the one asked for, its price is present and positive, its stock is
++ * present and not negative. Any failure to get such a reply is a {@link
++ * ProductServiceUnavailableException}; only a {@code 404} is a {@link ProductNotFoundException}.
+  */
+ @Component
+ public class ProductClient {
+@@ -22,24 +29,47 @@ public class ProductClient {
+     }
+ 
+     public ProductSnapshot fetchProduct(Long productId) {
++        ProductSnapshot reply;
+         try {
+-            return restClient
+-                    .get()
+-                    .uri("/products/{id}", productId)
+-                    .retrieve()
+-                    .onStatus(
+-                            HttpStatusCode::isError,
+-                            (request, response) -> {
+-                                if (response.getStatusCode().value()
+-                                        == HttpStatus.NOT_FOUND.value()) {
+-                                    throw new ProductNotFoundException(productId);
+-                                }
+-                                throw new ProductServiceUnavailableException(
+-                                        productId, response.getStatusCode().value());
+-                            })
+-                    .body(ProductSnapshot.class);
++            reply =
++                    restClient
++                            .get()
++                            .uri("/products/{id}", productId)
++                            .retrieve()
++                            .onStatus(
++                                    HttpStatusCode::isError,
++                                    (request, response) -> {
++                                        if (response.getStatusCode().value()
++                                                == HttpStatus.NOT_FOUND.value()) {
++                                            throw new ProductNotFoundException(productId);
++                                        }
++                                        throw new ProductServiceUnavailableException(
++                                                productId, response.getStatusCode().value());
++                                    })
++                            .body(ProductSnapshot.class);
+         } catch (ResourceAccessException ex) {
+             throw new ProductServiceUnavailableException(productId, ex);
++        } catch (RestClientException ex) {
++            // Any other client failure: the body is not JSON, or not a product.
++            throw new InvalidProductReplyException(productId, "unreadable body", ex);
+         }
++        return validate(productId, reply);
++    }
++
++    private static ProductSnapshot validate(Long productId, ProductSnapshot reply) {
++        if (reply == null) {
++            throw new InvalidProductReplyException(productId, "empty body");
++        }
++        if (!productId.equals(reply.id())) {
++            throw new InvalidProductReplyException(
++                    productId, "id " + reply.id() + " does not match the requested product");
++        }
++        if (reply.price() == null || reply.price().signum() <= 0) {
++            throw new InvalidProductReplyException(productId, "price missing or not positive");
++        }
++        if (reply.stock() == null || reply.stock() < 0) {
++            throw new InvalidProductReplyException(productId, "stock missing or negative");
++        }
++        return reply;
+     }
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/InvalidProductReplyException.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/InvalidProductReplyException.java
+new file mode 100644
+index 0000000..e06ccb9
+--- /dev/null
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/InvalidProductReplyException.java
+@@ -0,0 +1,22 @@
++package com.fahim.orderservice.exception;
++
++/**
++ * Product Service answered, but with something Order Service can't price an order from: a different
++ * product, a missing or non-positive price, a missing or negative stock, or a body that isn't a
++ * product at all (finding #22, T38). Treated like an outage ({@code 503}): the request may be fine,
++ * the dependency's answer isn't. The message names the field, never the raw body.
++ */
++public class InvalidProductReplyException extends ProductServiceUnavailableException {
++
++    public InvalidProductReplyException(Long productId, String problem) {
++        super(message(productId, problem), null);
++    }
++
++    public InvalidProductReplyException(Long productId, String problem, Throwable cause) {
++        super(message(productId, problem), cause);
++    }
++
++    private static String message(Long productId, String problem) {
++        return "Product Service sent an invalid reply for product " + productId + ": " + problem;
++    }
++}
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductServiceUnavailableException.java b/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductServiceUnavailableException.java
+index a277bf0..12bad0f 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductServiceUnavailableException.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/exception/ProductServiceUnavailableException.java
+@@ -9,4 +9,9 @@ public class ProductServiceUnavailableException extends RuntimeException {
+     public ProductServiceUnavailableException(Long productId, Throwable cause) {
+         super("Product Service is unreachable while looking up product " + productId, cause);
+     }
++
++    /** For subclasses with their own message, such as {@link InvalidProductReplyException}. */
++    protected ProductServiceUnavailableException(String message, Throwable cause) {
++        super(message, cause);
++    }
+ }
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java b/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
+index d49535b..7c9b6cc 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/model/Order.java
+@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+-import jakarta.persistence.PrePersist;
+ import jakarta.persistence.PreUpdate;
+ import jakarta.persistence.Table;
+ import java.math.BigDecimal;
+@@ -55,15 +54,24 @@ public class Order {
+     @Column(nullable = false)
+     private Instant statusChangedAt;
+ 
+-    @PrePersist
+-    void onCreate() {
+-        Instant now = Instant.now();
+-        this.createdAt = now;
+-        this.updatedAt = now;
+-        this.statusChangedAt = now;
+-        if (this.status == null) {
+-            this.status = OrderStatus.PENDING;
+-        }
++    /**
++     * A placed order: priced from the catalog (ADR-0005) and {@code PENDING}. It is created only
++     * after Product Service has answered and the stock check passed, so every row is priced
++     * (ADR-0015, order create). All three timestamps come from the caller's {@code Clock}.
++     */
++    public static Order place(
++            String userSub, Long productId, int quantity, BigDecimal unitPrice, Instant now) {
++        Order order = new Order();
++        order.userSub = userSub;
++        order.productId = productId;
++        order.quantity = quantity;
++        order.unitPrice = unitPrice;
++        order.totalPrice = unitPrice.multiply(BigDecimal.valueOf(quantity));
++        order.status = OrderStatus.PENDING;
++        order.createdAt = now;
++        order.updatedAt = now;
++        order.statusChangedAt = now;
++        return order;
+     }
+ 
+     @PreUpdate
+diff --git a/backend/order-service/src/main/resources/db/migration/V4__order_price_positive.sql b/backend/order-service/src/main/resources/db/migration/V4__order_price_positive.sql
+new file mode 100644
+index 0000000..574cf4c
+--- /dev/null
++++ b/backend/order-service/src/main/resources/db/migration/V4__order_price_positive.sql
+@@ -0,0 +1,5 @@
++-- A placed order always has a positive catalog price (ADR-0005, finding #22). Since the
++-- ADR-0015 order-create revision a row is inserted only after Product Service answered with a
++-- valid price, so every row is priced; this CHECK keeps a bad reply or a bug from storing 0.
++ALTER TABLE orders
++    ADD CONSTRAINT orders_price_positive CHECK (unit_price > 0 AND total_price > 0);
+diff --git b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+index 005e6a7..c9e135e 100644
+--- b/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
++++ a/backend/order-service/src/main/java/com/fahim/orderservice/service/OrderService.java
+@@ -6,10 +6,12 @@ import com.fahim.orderservice.config.OrderProperties;
+ import com.fahim.orderservice.dto.CreateOrderRequest;
+ import com.fahim.orderservice.dto.UpdateOrderRequest;
+ import com.fahim.orderservice.exception.InsufficientStockException;
++import com.fahim.orderservice.exception.InvalidProductReplyException;
+ import com.fahim.orderservice.exception.OrderNotFoundException;
+ import com.fahim.orderservice.exception.OrderStateConflictException;
+ import com.fahim.orderservice.exception.ProductNoLongerAvailableException;
+ import com.fahim.orderservice.exception.ProductNotFoundException;
++import com.fahim.orderservice.exception.ProductServiceUnavailableException;
+ import com.fahim.orderservice.model.Order;
+ import com.fahim.orderservice.model.OrderStatus;
+ import com.fahim.orderservice.repository.OrderRepository;
+@@ -54,21 +56,35 @@ public class OrderService {
+         this.clock = clock;
+     }
+ 
+-    @Transactional
++    /**
++     * Product Service is called first, with no DB connection held (T18). The order row is inserted
++     * only when the product exists, its reply is valid and the stock is enough: a failed attempt
++     * writes nothing and is logged instead (ADR-0015, order create).
++     */
+     public Order create(String userSub, CreateOrderRequest request) {
+-        ProductSnapshot product = productClient.fetchProduct(request.productId());
+-        if (product.stock() < request.quantity()) {
+-            throw new InsufficientStockException(
+-                    request.productId(), request.quantity(), product.stock());
++        Long productId = request.productId();
++        int quantity = request.quantity();
++        ProductSnapshot product;
++        try {
++            product = productClient.fetchProduct(productId);
++        } catch (ProductNotFoundException ex) {
++            logCreateRefused(userSub, productId, quantity, "PRODUCT_NOT_FOUND", ex);
++            throw ex;
++        } catch (InvalidProductReplyException ex) {
++            logCreateFailed(userSub, productId, quantity, "PRODUCT_REPLY_INVALID", ex);
++            throw ex;
++        } catch (ProductServiceUnavailableException ex) {
++            logCreateFailed(userSub, productId, quantity, "PRODUCT_UNAVAILABLE", ex);
++            throw ex;
+         }
+-
+-        Order order = new Order();
+-        order.setUserSub(userSub);
+-        order.setProductId(product.id());
+-        order.setQuantity(request.quantity());
+-        order.setUnitPrice(product.price());
+-        order.setTotalPrice(product.price().multiply(BigDecimal.valueOf(request.quantity())));
+-        return orderRepository.save(order);
++        if (product.stock() < quantity) {
++            InsufficientStockException ex =
++                    new InsufficientStockException(productId, quantity, product.stock());
++            logCreateRefused(userSub, productId, quantity, "INSUFFICIENT_STOCK", ex);
++            throw ex;
++        }
++        return orderRepository.save(
++                Order.place(userSub, productId, quantity, product.price(), clock.instant()));
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -195,6 +211,32 @@ public class OrderService {
+                         + " minutes ago and can no longer be cancelled");
+     }
+ 
++    /** An expected business refusal: WARN, no stack trace. */
++    private static void logCreateRefused(
++            String userSub, Long productId, int quantity, String code, RuntimeException ex) {
++        log.warn(
++                "Order create for {} refused: {} (product {}, quantity {}, dependency"
++                        + " product-service): {}",
++                userSub,
++                code,
++                productId,
++                quantity,
++                ex.getMessage());
++    }
++
++    /** A dependency failure: ERROR with the cause's stack trace. */
++    private static void logCreateFailed(
++            String userSub, Long productId, int quantity, String code, RuntimeException ex) {
++        log.error(
++                "Order create for {} failed: {} (product {}, quantity {}, dependency"
++                        + " product-service)",
++                userSub,
++                code,
++                productId,
++                quantity,
++                ex);
++    }
++
+     private static OrderStateConflictException refuse(Order order, String action) {
+         log.warn(
+                 "Order {} of {}: {} refused, status is {}",

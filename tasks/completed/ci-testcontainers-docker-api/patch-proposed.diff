@@ -1,0 +1,45 @@
+diff --git a/backend/order-service/pom.xml b/backend/order-service/pom.xml
+index a32a979..c8a2718 100644
+--- a/backend/order-service/pom.xml
++++ b/backend/order-service/pom.xml
+@@ -28,6 +28,10 @@
+     </scm>
+     <properties>
+         <java.version>21</java.version>
++        <!-- Boot 3.5.5 manages Testcontainers 1.21.3, whose Docker client (API 1.32) the CI runner's
++             Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
++             (finding #32). -->
++        <testcontainers.version>1.21.4</testcontainers.version>
+     </properties>
+     <dependencies>
+         <dependency>
+diff --git a/backend/product-service/pom.xml b/backend/product-service/pom.xml
+index 5aa7708..c4ad7f9 100644
+--- a/backend/product-service/pom.xml
++++ b/backend/product-service/pom.xml
+@@ -28,6 +28,10 @@
+     </scm>
+     <properties>
+         <java.version>21</java.version>
++        <!-- Boot 3.5.5 manages Testcontainers 1.21.3, whose Docker client (API 1.32) the CI runner's
++             Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
++             (finding #32). -->
++        <testcontainers.version>1.21.4</testcontainers.version>
+     </properties>
+     <dependencies>
+         <dependency>
+diff --git a/backend/user-service/pom.xml b/backend/user-service/pom.xml
+index 143e939..b652d5a 100644
+--- a/backend/user-service/pom.xml
++++ b/backend/user-service/pom.xml
+@@ -28,6 +28,10 @@
+     </scm>
+     <properties>
+         <java.version>21</java.version>
++        <!-- Boot 3.5.5 manages Testcontainers 1.21.3, whose Docker client (API 1.32) the CI runner's
++             Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
++             (finding #32). -->
++        <testcontainers.version>1.21.4</testcontainers.version>
+     </properties>
+     <dependencies>
+         <dependency>

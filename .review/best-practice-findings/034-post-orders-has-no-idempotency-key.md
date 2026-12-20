@@ -11,7 +11,7 @@
 
 **What:** if the response is lost (a pod is killed after the commit, a timeout at the Gateway, a dropped connection), the customer doesn't know whether the order was placed, and clicking again creates a second, real order. This happens **with or without** `@Transactional`: a rollback covers a crash *before* the commit, not after it. Since PR #16 the order is inserted only after the Product call (ADR-0015, revised), so a crash before the `INSERT` leaves nothing. The double submit itself stays.
 
-**Why it matters:** duplicate orders, and later duplicate stock reservations once #03 (step 5) adds `reserve-stock`. Retries at the Gateway or in the frontend (step 6c resilience) would make it more likely, not less. Found in the `tx-00` interview drill (`Interview-Preparation/tasks/completed/tx-00-adr-no-transactional/drill.md`, Q1).
+**Why it matters:** duplicate orders, and later duplicate stock reservations once #03 (step 5) adds `reserve-stock`. Retries at the Gateway or in the frontend (step 6c resilience) would make it more likely, not less. Found in the `tx-00` interview drill (task `tx-00-adr-no-transactional`, drill Q1; drill notes are kept private).
 
 **Fix direction:**
 - The client sends an `Idempotency-Key` (a UUID per "Place order" click). Order Service stores it with the order (`UNIQUE (user_sub, idempotency_key)`) and, on a repeat, returns the existing order instead of creating one.

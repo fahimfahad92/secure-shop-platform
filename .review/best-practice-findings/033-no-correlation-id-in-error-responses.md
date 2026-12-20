@@ -11,7 +11,7 @@
 
 **What:** since #31, a database failure answers the same generic `503` "Service temporarily unavailable, try again later" whether the pool is busy or the database is down, and only the log tells them apart (WARN `DB pool exhausted` vs. ERROR `DB unreachable`). That's deliberate (CWE-209). But when a customer reports an error, support has nothing to look up: no ID links the client's response to the server's log line. They can only search by time, which fails under load and across replicas.
 
-**Why it matters:** generic client errors are only safe to keep if the server side stays easy to debug. Without a correlation ID, hiding the detail costs real support time. Found in the #31 interview drill (`Interview-Preparation/tasks/completed/db-failure-generic-error-log-levels/drill.md`, Q1).
+**Why it matters:** generic client errors are only safe to keep if the server side stays easy to debug. Without a correlation ID, hiding the detail costs real support time. Found in the #31 interview drill (task `db-failure-generic-error-log-levels`, drill Q1; drill notes are kept private).
 
 **Fix direction:**
 - Generate or accept a request ID at the Gateway (`X-Request-Id`, or the W3C `traceparent` trace ID once step 6c adds tracing) and forward it to the services.

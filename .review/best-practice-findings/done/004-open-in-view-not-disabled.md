@@ -7,7 +7,7 @@
 | Rule | SB-CFG-08 |
 | Service | order, product, user |
 
-**Status:** Done 2026-11-14, commit `97b7dca` on `review-findings` (with #29). `spring.jpa.open-in-view=false` in order, product and user service; test `<Service>ApplicationTests.openInViewIsOff`. Task: `Interview-Preparation/tasks/osiv-off-hikari-config/`.
+**Status:** Done 2026-11-14, commit `97b7dca` on `review-findings` (with #29). `spring.jpa.open-in-view=false` in order, product and user service; test `<Service>ApplicationTests.openInViewIsOff`. Task: `tasks/completed/osiv-off-hikari-config/`.
 
 **Where:** `application.properties` of order-service, product-service, user-service (property absent)
 
