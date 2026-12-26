@@ -28,6 +28,15 @@ Target: 8/10
 
 0001 to 0011 are retroactive: they record decisions #01 v1 already made. 0012 to 0014 accept risks from the [threat model](../threat-model/risk-register.md).
 
+## When to write one
+
+One ADR per **decision**, not per phase. Write one when the choice is hard to reverse, had real alternatives, or will be questioned later ("why not X?"). A rejected option counts too, such as "no database read replicas". Config tweaks, cleanups and added tests don't need one.
+
+- Each step lists its expected decisions, in its [requirements](../requirements/README.md) or in the [roadmap](../roadmap.md#expected-adrs-for-the-review-findings). A step is done when every one has an ADR, or is struck with a one-line reason.
+- When a threat drove the decision, link its risk register ID.
+
+**Old step numbers.** Some accepted ADRs (0003, 0004, 0007, 0008, 0011, 0013) say "step 2" for work that has moved since. Their text stays as accepted. Today: per-service database roles (finding #6), ownership guards (#20, #21) and the token issuer test (#17) are in step 4, and shared code (#13) is in step 7.
+
 ## Format
 
 [MADR](https://adr.github.io/madr/) with a few additions. Every ADR has:
@@ -48,13 +57,27 @@ Target: 8/10
 
 ## Review
 
-The reviewer is the `architecture-kata-reviewer` skill in ADR mode; the approver is Fahim. Full flow: `Interview-Preparation/project-ideas/README.md` → ADR Convention.
+The reviewer is the `architecture-kata-reviewer` skill in ADR mode; the approver is Fahim.
+
+**Before grading**
+
+- Draft on the step's branch with status `Proposed`. Claude may draft; Fahim reviews and rewrites before grading.
+- Self-check: two or more real options, honest negatives, a revisit trigger, how it is verified, drivers linked.
+- Grade a step's ADRs together before its PR, so contradictions between them show up.
+
+**Grading**
 
 1. Grade: `/architecture-kata-reviewer adr docs/adr/<file>`, or the folder for a whole step. Run it in a fresh session if Claude helped draft the ADR in the current one.
-2. Score /10 over five dimensions (context and drivers, options, decision and rationale, consequences and risk, accuracy and verifiability), 0–2 each. Hard gates cap the score at 6.
+2. Score /10 over five dimensions (context and drivers, options, decision and rationale, consequences and risk, accuracy and verifiability), 0–2 each. Hard gates cap the score at 6: fewer than two real options, no stated costs, a wrong fact about the code that affects the decision, a contradiction with an Accepted ADR without `Supersedes`, or no clear decision. Claims are checked against the code.
 3. Score at or above the pass mark: ACCEPT. Between the pass mark and the target: ACCEPT (below target), with the changes that would reach the target. Below the pass mark: REVISE, then re-grade.
 4. `Impact: high` needs a passed defense too: Fahim answers the reviewer's objection in drill mode before the ADR is accepted.
 5. Only Fahim can accept below the pass mark, recorded as an override.
 6. The reviewer's table goes into the ADR's review record; the final score goes into the index above.
 
+**Accepting.** `Proposed` becomes `Accepted` in the step's PR. A step can't merge with a `Proposed` ADR on its list. At the start of each step, list the ADRs whose revisit trigger or review date has fired, and supersede or reconfirm them first.
+
+**Lint.** Step 3 adds a CI check for this log and the risk register (see [requirements](../requirements/04-devsecops-pipeline.md)).
+
 Raising the bar: the pass mark goes to 8 once the last 5 Accepted ADRs average 8 or more, and to 9 once 10 or more Accepted ADRs average 9 or more.
+
+The rubric was calibrated on 2026-10-10 against three sample ADRs. It scored about two points stricter than a gut score, mostly for missing verification and hidden costs, and was kept that way.

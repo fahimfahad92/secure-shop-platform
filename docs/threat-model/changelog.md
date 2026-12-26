@@ -2,6 +2,12 @@
 
 One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
 
+## 2026-12-26 — Plan update, no code change
+
+- **"Fixed in" corrected** for threats whose work had moved out of step 2: T2, T9, T31 and T32 → step 4; T12 → 6a, then 6d; T21 → step 7. The findings had been re-planned on 2026-11-29 without updating the register, and #15 and #16 moved again today, from step 7 to step 4.
+- **Step 9 (AWS) added** to the [roadmap](../roadmap.md). It reopens the risks accepted for local use: T1, T30, T33, T37, T39 and the reply-integrity half of T38.
+- No threats added or re-scored. Thirteen High.
+
 ## 2026-11-29 — Step 2: tx-order-create (#2, #22, #30, ADR-0015 revision)
 
 - **T18 → `Verified`.** `OrderService.create` has no `@Transactional`. It calls Product Service with no DB connection held and inserts the order only after a valid reply and a passing stock check (ADR-0015, order create, revised). Test: `CreateOrderConnectionTest.getOrders_whileCreateWaitsOnProduct_isServed`: pool of 1 and a blocked Product call; a parallel `GET /orders` got `503` before and gets `200` now. Residual 9 Medium: request threads are still held (#37, step 6c). Commits `633e8cf`…`6d3560d`, PR #16.

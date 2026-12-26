@@ -23,4 +23,4 @@ Rejected (original direction): `@Transactional` + `flush()` before the Keycloak 
 - Why `repository.delete()` alone commits: Spring Data repository methods are `@Transactional` themselves when no outer transaction exists.
 - Why `flush()` matters: without it Hibernate defers the DELETE until commit, i.e. *after* the Keycloak call.
 - Remaining window after the fix: Keycloak delete succeeds, then DB commit fails → orphan profile (harmless: no one can log in as that user). Compare with the opposite order.
-- Note: already listed in `project-ideas/01-oauth2-oidc/requirements.md` → "Carried over from Phase 4".
+- Note: already listed in [`docs/requirements/01-oauth2-oidc.md`](../../docs/requirements/01-oauth2-oidc.md) → "Carried over from Phase 4".

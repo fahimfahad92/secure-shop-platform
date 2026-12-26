@@ -18,6 +18,6 @@
 - A key seen while its first request is still in flight answers `409` or `202` ("still processing"), not a second attempt. Since PR #16 there is no in-flight order row (the order is inserted after the Product call), so "in flight" needs its own marker, e.g. the key row inserted first with no order id yet.
 - Keys expire after a window (e.g. 24 h).
 
-Likely together with step 6d (#01 v2 API hardening) (API hardening) and the retry-policy ADR listed in `project-ideas/01-oauth2-oidc/requirements.md` (ADR list item 6), since retries are only safe on idempotent calls.
+Likely together with step 6d (#01 v2 API hardening) (API hardening) and the retry-policy ADR listed in [`docs/requirements/01-oauth2-oidc.md`](../../docs/requirements/01-oauth2-oidc.md), since retries are only safe on idempotent calls.
 
 **Understand first:** the IETF `Idempotency-Key` header draft and Stripe's implementation. Why the key must be scoped per user (one user's key must not reveal another's order). Storing the key in the same row as the order: under ADR-0015 there is no transaction, so the `UNIQUE` constraint is what makes it safe.
