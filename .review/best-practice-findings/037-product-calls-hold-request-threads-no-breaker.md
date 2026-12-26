@@ -21,4 +21,4 @@
 
 **Understand first:** threads ÷ timeout as a capacity ceiling. Breaker states (closed, open, half-open). Why a bulkhead protects the endpoints that don't call the dependency.
 
-**Links:** T18, #2, #9 (timeouts on the Gateway's dev-login client), `tasks/tx-order-create`, `Interview-Preparation/project-ideas/01-oauth2-oidc/requirements.md` → step 6c.
+**Links:** T18, #2, #9 (timeouts on the Gateway's dev-login client), `tasks/tx-order-create`, [`docs/requirements/01-oauth2-oidc.md`](../../docs/requirements/01-oauth2-oidc.md) → step 6c.

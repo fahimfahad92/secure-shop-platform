@@ -10,9 +10,9 @@ One row per threat. Details of each threat: the STRIDE file in "Where". Scoring,
 |---|---|---|---|---|
 | 1 | T25 | Password guessing, no brute-force protection | 15 High | 4 |
 | 1 | T27 | Keycloak admin console `admin`/`admin` on the network | 15 High | 4 |
-| 1 | T32 | Postgres `postgres`/`postgres` on the network | 15 High | 2 → 4 |
+| 1 | T32 | Postgres `postgres`/`postgres` on the network | 15 High | 4 |
 | 1 | T42 | Anyone acts as the operator with default credentials | 15 High | 4 |
-| 5 | T12 | Unpaginated anonymous catalog reads | 14 High | 2 → 6 |
+| 5 | T12 | Unpaginated anonymous catalog reads | 14 High | 6a → 6d |
 | 5 | T20 | Registration abuse | 14 High | 6 |
 | 7 | T5 | Session flooding via login start | 13 High | 6 |
 | 7 | T19 | Username enumeration on registration | 13 High | 6 |
@@ -29,17 +29,17 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | ID | Threat | Where | STRIDE | DREAD initial | DREAD residual | Fixed in | Status | Evidence |
 |---|---|---|---|---|---|---|---|---|
 | T1 | Session cookie read off the network (no TLS) | [gateway](stride/gateway.md) | S | 3/2/2/2/3 = **12 High** | | Accepted ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md), review 2027-05-06) | Accepted | `Secure` cookie needs TLS, so it goes too |
-| T2 | Session fixation | [gateway](stride/gateway.md) | S | — | | 2 (add test) | Mitigated (v1) | Spring Security session id change on login; `DevLoginController.startSession` |
+| T2 | Session fixation | [gateway](stride/gateway.md) | S | — | | 4 (add test, finding #15; moved from step 2, tests go before the hardening) | Mitigated (v1) | Spring Security session id change on login; `DevLoginController.startSession` |
 | T3 | CSRF on writes; login CSRF on dev login | [gateway](stride/gateway.md) | T | — | | — | Verified (v1) | `GatewayRoutingTest.write_withSessionButNoCsrfToken_returns403_andNothingIsForwarded`, `AuthFlowTest.logout_withoutCsrfToken_returns403`. Dev-login login CSRF: dev profile only |
 | T4 | Tokens leak to browser or downstream | [gateway](stride/gateway.md) | I | — | | 6 (strip client `Authorization` on public routes, carried-over list) | Verified (v1) | `AuthFlowTest.me_withSession_returnsUserAndRoles_butNoToken`, `DevLoginTest.validCredentials_createSession_andReturnUserWithoutTokens`, `GatewayRoutingTest.publicProductRead_isForwardedWithoutAnyBrowserCredentials` |
 | T5 | Session flooding via login start | [gateway](stride/gateway.md) | D | 2/3/3/3/2 = **13 High** | | 6 (rate limit + session cap) | Open | |
 | T6 | No upstream timeouts | [gateway](stride/gateway.md) | D | 2/2/2/3/1 = 10 Medium | | 6 | Open | |
 | T7 | Dev login enabled outside local | [gateway](stride/gateway.md) | E | 3/1/2/3/2 = 11 Medium | | 4 (startup guard) | Open | |
 | T8 | Public route reaches private behaviour | [gateway](stride/gateway.md) | E | — | | — | Verified (v1) | `GatewayRoutingTest.unknownPath_isDenied_withOrWithoutSession`, `productWrite_needsASession_unlikeProductRead` |
-| T9 | Non-admin changes the catalog | [product-service](stride/product-service.md) | E | — | | 2 (add `PUT` test) | Mitigated (v1) | `ProductControllerSecurityTest.createProduct_withoutAdminRole_returns403`, `deleteProduct_withoutAdminRole_returns403`; `PUT` untested |
+| T9 | Non-admin changes the catalog | [product-service](stride/product-service.md) | E | — | | 4 (add `PUT` test, finding #16; moved from step 2, tests go before the hardening) | Mitigated (v1) | `ProductControllerSecurityTest.createProduct_withoutAdminRole_returns403`, `deleteProduct_withoutAdminRole_returns403`; `PUT` untested |
 | T10 | Token for another service accepted (Product) | [product-service](stride/product-service.md) | S | — | | — | Verified (v1) | `TokenValidationTest.adminTokenForAnotherService_returns401`, `publicRead_withTokenForAnotherService_returns401` |
 | T11 | Mass assignment on products | [product-service](stride/product-service.md) | T | — | | — | Verified (v1) | `CreateProductRequest`/`UpdateProductRequest` records; `ProductControllerSecurityTest.createProduct_withAdminRole_invalidPayload_returns400` |
-| T12 | Unpaginated anonymous catalog reads | [product-service](stride/product-service.md) | D | 2/3/3/3/3 = **14 High** | | 2 (pagination, finding #3) → 6 (rate limit) | Open | |
+| T12 | Unpaginated anonymous catalog reads | [product-service](stride/product-service.md) | D | 2/3/3/3/3 = **14 High** | | 6a (pagination, finding #3; moved from step 2, it changes the API contract) → 6d (rate limit) | Open | |
 | T13 | BOLA on orders | [order-service](stride/order-service.md) | E | — | | — | Verified (v1) | `OrderOwnershipTest.getById_anotherUsersOrder_returns404NotForbidden`, `update_anotherUsersOrder_returns404AndLeavesItUnchanged`, `delete_anotherUsersOrder_returns404AndKeepsIt` |
 | T14 | Client sets its own price | [order-service](stride/order-service.md) | T | — | | — | Verified (v1) | `OrderProductLookupTest.createOrder_pricesFromProductService`, `createOrder_clientSuppliedPrice_returns400AndCreatesNothing` (a price field is refused, since ADR-0016) |
 | T15 | Client sets order status / quantity without stock check | [order-service](stride/order-service.md) | T | 2/3/3/1/2 = 11 Medium | 1/3/3/1/2 = 10 Medium (owner still self-confirms until payment exists) | 2 (`tx-order-update`; moved from step 6: #30 needed the status rules first, [ADR-0016](../adr/0016-order-status-changes-only-through-actions.md)) | Verified | `OrderStatusTransitionsTest.put_withStatusField_returns400`, `put_aboveStock_returns409`, `put_onConfirmedOrder_returns409AndLeavesItUnchanged`, `put_whileCancelledDuringProductCall_staysCancelled`, `cancel_confirmedOutsideWindow_returns409`` |
@@ -48,7 +48,7 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | T18 | Connection pool drained by slow Product calls | [order-service](stride/order-service.md) | D | 2/2/2/3/1 = 10 Medium | 1/2/2/3/1 = 9 Medium (a slow Product still holds request threads, not connections; no circuit breaker, #37, step 6c) | 2 (finding #2, `tx-order-create`, PR #16) | Verified | `CreateOrderConnectionTest.getOrders_whileCreateWaitsOnProduct_isServed` |
 | T19 | Username enumeration on registration | [user-service](stride/user-service.md) | I | 1/3/3/3/3 = **13 High** | | 6 (rate limit; generic message decided in the rate-limit ADR) | Open | |
 | T20 | Registration abuse | [user-service](stride/user-service.md) | D | 2/3/3/3/3 = **14 High** | | 6 (rate limit) | Open | |
-| T21 | Keycloak user / profile out of sync | [user-service](stride/user-service.md) | T | 2/1/1/1/1 = 6 Low | | 2 (finding #1) | Open | Register path: `ProfileServiceTest.register_profileWriteFails_deletesTheKeycloakUserAgainAndRethrows` |
+| T21 | Keycloak user / profile out of sync | [user-service](stride/user-service.md) | T | 2/1/1/1/1 = 6 Low | | 7 (finding #1; moved from step 2, done with the other `tx-*` tasks) | Open | Register path: `ProfileServiceTest.register_profileWriteFails_deletesTheKeycloakUserAgainAndRethrows` |
 | T22 | New user's password in logs | [user-service](stride/user-service.md) | I | — | | — | Verified (v1) | `RegisterRequest.toString()` masks it; no request-body logging |
 | T23 | Stolen admin-client secret (can it grant `admin`?) | [user-service](stride/user-service.md) | E | 3/1/2/3/1 = 10 Medium | | 4 (secrets delivery) | Open | **Open question:** verify against a running Keycloak whether `manage-users` can map the `admin` realm role. If yes, re-score D and A |
 | T24 | Mass assignment on profiles | [user-service](stride/user-service.md) | T | — | | — | Verified (v1) | `UserControllerSecurityTest.updateMyProfile_changesOnlyProfileFields` |
@@ -58,8 +58,8 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | T28 | No login or admin events | [keycloak](stride/keycloak.md) | R | 2/3/1/3/1 = 10 Medium | | 4 (realm: events on) | Open | |
 | T29 | Stolen refresh token usable up to 10 h | [keycloak](stride/keycloak.md) | E | 3/1/1/1/1 = 7 Low | | 6 (Phase 6 rotation) | Open | |
 | T30 | Keycloak down | [keycloak](stride/keycloak.md) | D | 2/2/2/3/1 = 10 Medium | | Accepted ([ADR-0012](../adr/0012-accept-single-keycloak-instance.md), review 2027-04-24) | Accepted | Single instance by design for this project. Includes loss of `docker/keycloak-data/` (no backup, by decision) |
-| T31 | Shared Postgres superuser | [data-stores](stride/data-stores.md) | E/T | 3/1/2/3/2 = 11 Medium | | 2 (finding #6) | Open | |
-| T32 | Postgres `postgres`/`postgres` on the network | [data-stores](stride/data-stores.md) | E | 3/3/3/3/3 = **15 High** | | 2 (credentials + per-service roles, finding #6) → 4 (port not published) | Open | |
+| T31 | Shared Postgres superuser | [data-stores](stride/data-stores.md) | E/T | 3/1/2/3/2 = 11 Medium | | 4 (finding #6; moved from step 2, done with the secrets work) | Open | |
+| T32 | Postgres `postgres`/`postgres` on the network | [data-stores](stride/data-stores.md) | E | 3/3/3/3/3 = **15 High** | | 4 (credentials, per-service roles, port not published; finding #6 moved from step 2) | Open | |
 | T33 | PII stored unencrypted | [data-stores](stride/data-stores.md) | I | 2/1/2/3/1 = 9 Medium | | Accepted ([ADR-0013](../adr/0013-accept-unencrypted-pii-at-rest.md), review 2027-04-24) | Accepted | Revisit trigger: any real deployment |
 | T34 | Tokens exposed by a Gateway memory dump | [data-stores](stride/data-stores.md) | I | 3/1/1/3/1 = 9 Medium | | 4 (Actuator lockdown keeps `heapdump` off) | Open | No Actuator on the classpath today |
 | T35 | Host files leak (Keycloak H2, `.env`) | [data-stores](stride/data-stores.md) | I | 3/1/2/3/1 = 10 Medium | | 3 (secret scanning) → 4 (Docker secrets) | Open | `.env`, `keycloak-data/` gitignored |
@@ -78,4 +78,4 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 - **Damage for denial of service** (T5, T12, T18, T20): scored 2 (a service outage, no data lost), never 3.
 - **T38 at 8:** forging Product Service's reply needs a man-in-the-middle position on the internal network. That rarely happens until the network is shared, but when it does, every order is mispriced. #03 adds service-to-service authentication, because its `reserve-stock` write makes an unauthenticated channel a real problem. That closes the spoofing half (anyone calling Product Service as Order Service). The tampering half (a forged reply) needs TLS, which is out of scope for this local R&D project, so it stays as an accepted risk ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md)).
 - **Four 15s share one root cause:** default credentials on reachable ports (T25 partly, T27, T32, T42). One change in step 4 (credentials from `.env`, ports bound to localhost or not published) closes three of them.
-- **Accepted (T30, T33; T1, T37, T39 and half of T38):** ADR-0012, ADR-0013 and ADR-0014, accepted 2026-11-08 when the step 1 (#05) PR merged (ADR-0014 with an approver override). T38 stays `Open`: its spoofing half is fixed in step 5.
+- **Accepted (T30, T33; T1, T37, T39 and half of T38):** ADR-0012, ADR-0013 and ADR-0014, accepted 2026-11-08 when the step 1 (#05) PR merged (ADR-0014 with an approver override). T38 stays `Open`: its spoofing half is fixed in step 5. All of these are accepted for local use only and reopen in step 9 (AWS).

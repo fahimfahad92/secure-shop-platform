@@ -57,11 +57,13 @@ Full details, tests and CI: [development.md](docs/development.md).
 | [Order Service](docs/services/order-service.md) | Per-user orders, pricing from the catalog |
 | [User Service](docs/services/user-service.md) | Registration across Keycloak and Postgres |
 | [Keycloak setup](docs/keycloak-setup.md) | Import the realm, or build it by hand click by click |
+| [Roadmap](docs/roadmap.md) | Build order and why, where security issues are fixed, the AWS step |
+| [Requirements](docs/requirements/README.md) | What each part must do, and when it counts as done |
 | [Development](docs/development.md) | Running, testing, Postman, formatting, CI |
 
 ## Roadmap
 
-v1 was built in phases 0–4. Phases 5–7 group the numbered steps that follow. Step numbers run 1–8 across all phases, and other docs (findings, ADRs, tasks) refer to them by number. Step 6 is split into 6a–6e, so a reference to "step 6" means the whole phase 6. Steps run in order, and each one merges before the next starts.
+v1 was built in phases 0–4. Phases 5–8 group the numbered steps that follow. Step numbers run 1–9 across all phases, and other docs (findings, ADRs, tasks) refer to them by number. Step 6 is split into 6a–6e, so a reference to "step 6" means the whole phase 6. Steps run in order, and each one merges before the next starts. The reasons for this order, and where each security issue is fixed, are in [docs/roadmap.md](docs/roadmap.md).
 
 | Phase | Step | Status | Adds |
 |---|---|---|---|
@@ -72,16 +74,17 @@ v1 was built in phases 0–4. Phases 5–7 group the numbered steps that follow.
 | Phase 4 | — | Done | Cleaner Keycloak model (realm roles, audience per service, realm as code), API Gateway (BFF) |
 | Phase 5: Hardening | Step 1 | Done | Threat model ([docs/threat-model](docs/threat-model/README.md)) and ADR-0001 to 0014 ([docs/adr](docs/adr/README.md)) |
 | | Step 2 | In progress | Review findings that later steps build on ([.review/best-practice-findings/README.md](.review/best-practice-findings/README.md), `Scheduled` column): 38 findings, 5 done. No `@Transactional`, failures recorded as row status (#30, ADR-0015); order status changes only through confirm / cancel (ADR-0016). Order create holds no connection during the Product call and stores only placed orders (#2, #22, PR #16). Left in step 2: an ArchUnit rule against new `@Transactional`, fail-closed security matchers (#18, #19). The other findings move to their step or to step 7 |
-| | Step 3 | Planned | DevSecOps pipeline: containerize the services, secret scan, SAST, SCA, image scan (finds only) |
-| | Step 4 | Planned | Container and app hardening: fixes what step 3 found, plus Actuator, headers, secrets |
+| | Step 3 | Planned | DevSecOps pipeline: containerize the services, secret scan, SAST, SCA, image scan, first security code review (finds only) |
+| | Step 4 | Planned | Container and app hardening: security tests first, then database roles, realm, secrets, Actuator, headers, and what step 3 found |
 | | Step 5 | Planned | Service-to-service auth: Order → Product with Client Credentials, `reserve-stock`, audience pinning |
 | Phase 6: Full app | Step 6a | Planned | API contract, before any UI code: pagination, `ProblemDetail` errors, correlation ID, `Idempotency-Key` on `POST /orders`, optimistic locking (`409` / `ETag`) |
 | | Step 6b | Planned | Next.js frontend through the Gateway only: browse, register, login / logout, place and manage own orders |
 | | Step 6c | Planned | Resilience and observability: tracing, metrics, timeouts, retry and circuit breaker on the Order → Product call |
 | | Step 6d | Planned | API hardening: rate limits, audit logging |
 | | Step 6e | Planned | Payment-driven order status: payment, not the owner, confirms an order (ADR-0016) |
-| Phase 7: Cleanup and upgrade | Step 7 | Planned | Cleanup in one go: the remaining review findings and tech debt (test gaps first, the other `tx-*` methods, code smells, realm and docs items) |
+| Phase 7: Cleanup and upgrade | Step 7 | Planned | Cleanup in one go: the remaining review findings and tech debt (the other `tx-*` methods, code smells, docs items) |
 | | Step 8 | Planned | Upgrade to Spring Boot 4 and Java 25 |
+| Phase 8: Deployment | Step 9 | Planned | AWS: production decisions (TLS, session store, identity provider), Terraform, ECS |
 
 ## Stack
 

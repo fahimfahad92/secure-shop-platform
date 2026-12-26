@@ -9,7 +9,7 @@ What can go wrong in secure-shop-platform, how likely and how bad it is, and whi
 | Method | Data flow diagram → STRIDE per element → DREAD scoring → risk register |
 | Status | Phases 1–3 drafted: system, STRIDE (43 threats), DREAD + "Fixed in" for all. 13 High, all assigned. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
 
-Related: [../architecture.md](../architecture.md) for how the system works, [../adr/](../adr/) for why it works that way.
+Related: [../roadmap.md](../roadmap.md) for what is fixed when, [../architecture.md](../architecture.md) for how the system works, [../adr/](../adr/) for why it works that way.
 
 ## Files
 
@@ -43,7 +43,7 @@ STRIDE files: [gateway](stride/gateway.md) · [product-service](stride/product-s
 - **Threats** (`T1`…) sit on an element or on a flow that crosses a boundary.
 - **STRIDE:** **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of service, **E**levation of privilege. Processes are checked for all six; data stores for T, I, D (and R where they hold logs); flows for T, I, D; external entities for S and R. Only threats that apply are listed.
 - **In a STRIDE table**, "Control today" names the code or test that stands now; "Gap" is what's missing.
-- **Steps** (the "Fixed in" column): 2 = review findings, 3 = DevSecOps pipeline (#04), 4 = container and app hardening (#02), 5 = service-to-service security (#03), 6 = v2 (frontend, resilience, API hardening), or **Accepted** with an ADR.
+- **Steps** (the "Fixed in" column): 2 = review findings, 3 = DevSecOps pipeline (#04), 4 = container and app hardening (#02), 5 = service-to-service security (#03), 6 = API contract and v2 (6a contract, 6b frontend, 6c resilience, 6d API hardening, 6e payment), 7 = cleanup, 9 = AWS deployment, or **Accepted** with an ADR. The full plan is in the [roadmap](../roadmap.md).
 
 ## DREAD scoring
 
