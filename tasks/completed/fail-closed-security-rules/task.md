@@ -7,7 +7,7 @@
 | Target repo | secure-shop-platform |
 | Target branch | `fix/fail-closed-security-rules` |
 | Related | ADR-0003 (Scheduled hardening items 1, 2, 5), ADR-0004, ADR-0016, #20 (route manifest, step 4), T9, T13 |
-| Stage | drill |
+| Stage | done |
 | Created | 2026-12-26 |
 
 ## Task
@@ -25,4 +25,4 @@ Both land before steps 5 and 6 add endpoints.
 | plan | 2026-12-30 | approved 2026-12-30 | `plan.md`: tests first, then 4 modules, 5 commits, one PR. New threat row T44 accepted |
 | patch | 2026-12-30 | approved 2026-12-30 | `patch-proposed.diff`: 5 files, applied 2026-12-30. New tests fail today for the expected reasons (11 failures); with the diff all 4 suites pass. Order also hides real errors today: a read-only token gets `403` instead of `500` |
 | close | 2026-12-30 | approved 2026-12-30 | `close.md`: docs updated, #18 and #19 closed, T44 added. Full-stack manual check skipped by the user |
-| drill | 2026-12-30 | in progress | |
+| drill | 2026-12-30 | done | |

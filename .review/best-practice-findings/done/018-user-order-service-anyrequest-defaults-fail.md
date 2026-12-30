@@ -7,7 +7,7 @@
 | Rule | SB-SEC |
 | Service | user, order |
 
-**Status:** Done 2026-12-30, commits `8849252`, `41b0677` on `fix/fail-closed-security-rules`. Order and User list every endpoint (`confirm` and `cancel` included) and end in `denyAll()`. The internal error dispatch is allowed, or `denyAll()` would turn a `500` into a `403`. Tests: `OrderControllerSecurityTest.unlisted*`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `deleteMyProfile_noToken_returns401`, `ErrorDispatchTest`. Task: `tasks/fail-closed-security-rules/`.
+**Status:** Done 2026-12-30, commits `8849252`, `41b0677` on `fix/fail-closed-security-rules`. Order and User list every endpoint (`confirm` and `cancel` included) and end in `denyAll()`. The internal error dispatch is allowed, or `denyAll()` would turn a `500` into a `403`. Tests: `OrderControllerSecurityTest.unlisted*`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `deleteMyProfile_noToken_returns401`, `ErrorDispatchTest`. Task: `tasks/completed/fail-closed-security-rules/`.
 
 **Where:** `backend/user-service/.../config/SecurityConfig.java`, `backend/order-service/.../config/SecurityConfig.java`
 
