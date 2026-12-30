@@ -1,5 +1,6 @@
 package com.fahim.productservice.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,9 +13,14 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
-    /** Shared realm role that gates every catalog write. Reads are public. */
+    /** Shared realm role that gates everything except the two public catalog reads. */
     private static final String ADMIN_ROLE = "admin";
 
+    /**
+     * Fails closed: only the listed reads are public, anything else needs {@code admin} (ADR-0003).
+     * The id is digits only, because a plain {@code {id}} would also match a new {@code
+     * /products/stats}.
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
@@ -23,7 +29,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(
                         authorize ->
                                 authorize
-                                        .requestMatchers(HttpMethod.GET, "/products/**")
+                                        // Spring forwards errors to /error internally. Without
+                                        // this, a 500 would reach the caller as 401 or 403.
+                                        .dispatcherTypeMatchers(DispatcherType.ERROR)
+                                        .permitAll()
+                                        .requestMatchers(
+                                                HttpMethod.GET, "/products", "/products/{id:\\d+}")
                                         .permitAll()
                                         .anyRequest()
                                         .hasRole(ADMIN_ROLE))
