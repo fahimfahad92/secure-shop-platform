@@ -1,0 +1,259 @@
+diff --git a/backend/gateway/src/main/java/com/fahim/gateway/config/RouteConfig.java b/backend/gateway/src/main/java/com/fahim/gateway/config/RouteConfig.java
+index dcee9fa..f284c46 100644
+--- a/backend/gateway/src/main/java/com/fahim/gateway/config/RouteConfig.java
++++ b/backend/gateway/src/main/java/com/fahim/gateway/config/RouteConfig.java
+@@ -9,6 +9,7 @@ import static org.springframework.web.servlet.function.RequestPredicates.method;
+ import static org.springframework.web.servlet.function.RequestPredicates.methods;
+ import static org.springframework.web.servlet.function.RequestPredicates.path;
+ 
++import java.util.Arrays;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Configuration;
+@@ -17,6 +18,7 @@ import org.springframework.http.HttpMethod;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.security.oauth2.client.ClientAuthorizationException;
+ import org.springframework.web.servlet.function.RequestPredicate;
++import org.springframework.web.servlet.function.RequestPredicates;
+ import org.springframework.web.servlet.function.RouterFunction;
+ import org.springframework.web.servlet.function.ServerRequest;
+ import org.springframework.web.servlet.function.ServerResponse;
+@@ -38,13 +40,18 @@ public class RouteConfig {
+             @Value("${product-service.base-url}") String productServiceUrl,
+             @Value("${user-service.base-url}") String userServiceUrl,
+             @Value("${order-service.base-url}") String orderServiceUrl) {
+-        return publicRoute("product-read", HttpMethod.GET, "/products/**", productServiceUrl)
++        return publicRoute(
++                        "product-read",
++                        HttpMethod.GET,
++                        productServiceUrl,
++                        SecurityConfig.PUBLIC_PRODUCT_READS)
+                 .and(
+                         relayRoute(
+-                                "product-write",
++                                "products",
+                                 path("/products/**")
+                                         .and(
+                                                 methods(
++                                                        HttpMethod.GET,
+                                                         HttpMethod.POST,
+                                                         HttpMethod.PUT,
+                                                         HttpMethod.DELETE)),
+@@ -53,16 +60,21 @@ public class RouteConfig {
+                         publicRoute(
+                                 "user-register",
+                                 HttpMethod.POST,
+-                                "/users/register",
+-                                userServiceUrl))
++                                userServiceUrl,
++                                "/users/register"))
+                 .and(relayRoute("users", path("/users/**"), userServiceUrl))
+                 .and(relayRoute("orders", path("/orders/**"), orderServiceUrl));
+     }
+ 
+     private static RouterFunction<ServerResponse> publicRoute(
+-            String id, HttpMethod httpMethod, String pattern, String serviceUrl) {
++            String id, HttpMethod httpMethod, String serviceUrl, String... patterns) {
++        RequestPredicate anyPattern =
++                Arrays.stream(patterns)
++                        .map(RequestPredicates::path)
++                        .reduce(RequestPredicate::or)
++                        .orElseThrow();
+         return route(id)
+-                .route(path(pattern).and(method(httpMethod)), http())
++                .route(anyPattern.and(method(httpMethod)), http())
+                 .before(uri(serviceUrl))
+                 .before(removeRequestHeader(HttpHeaders.COOKIE))
+                 .before(removeRequestHeader(CSRF_HEADER))
+diff --git a/backend/gateway/src/main/java/com/fahim/gateway/config/SecurityConfig.java b/backend/gateway/src/main/java/com/fahim/gateway/config/SecurityConfig.java
+index d9e6710..6feb445 100644
+--- a/backend/gateway/src/main/java/com/fahim/gateway/config/SecurityConfig.java
++++ b/backend/gateway/src/main/java/com/fahim/gateway/config/SecurityConfig.java
+@@ -39,6 +39,13 @@ public class SecurityConfig {
+ 
+     public static final String DEV_LOGIN_PATH = "/auth/dev-login";
+ 
++    /**
++     * The only product paths readable without a session. {@link RouteConfig} uses the same list to
++     * decide which reads travel without a token. Digits only, so a new {@code /products/stats}
++     * isn't public by accident (ADR-0003).
++     */
++    static final String[] PUBLIC_PRODUCT_READS = {"/products", "/products/{id:\\d+}"};
++
+     private static final String REGISTER_PATH = "/users/register";
+ 
+     @Bean
+@@ -50,7 +57,7 @@ public class SecurityConfig {
+         http.authorizeHttpRequests(
+                         authorize ->
+                                 authorize
+-                                        .requestMatchers(HttpMethod.GET, "/products/**")
++                                        .requestMatchers(HttpMethod.GET, PUBLIC_PRODUCT_READS)
+                                         .permitAll()
+                                         // A new user has no session yet, so sign-up must be open.
+                                         .requestMatchers(HttpMethod.POST, REGISTER_PATH)
+diff --git a/backend/order-service/src/main/java/com/fahim/orderservice/config/SecurityConfig.java b/backend/order-service/src/main/java/com/fahim/orderservice/config/SecurityConfig.java
+index 86e97ae..b445625 100644
+--- a/backend/order-service/src/main/java/com/fahim/orderservice/config/SecurityConfig.java
++++ b/backend/order-service/src/main/java/com/fahim/orderservice/config/SecurityConfig.java
+@@ -4,14 +4,17 @@ import static org.springframework.security.authorization.AuthorityAuthorizationM
+ import static org.springframework.security.authorization.AuthorityAuthorizationManager.hasRole;
+ import static org.springframework.security.authorization.AuthorizationManagers.allOf;
+ 
++import jakarta.servlet.DispatcherType;
+ import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Configuration;
+ import org.springframework.http.HttpMethod;
++import org.springframework.security.authorization.AuthorizationManager;
+ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+ import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+ import org.springframework.security.config.http.SessionCreationPolicy;
+ import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+ import org.springframework.security.web.SecurityFilterChain;
++import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
+ 
+ @Configuration
+ public class SecurityConfig {
+@@ -21,24 +24,45 @@ public class SecurityConfig {
+      */
+     private static final String USER_ROLE = "user";
+ 
++    /** Digits only: a plain {@code {id}} would also match a new {@code /orders/all}. */
++    private static final String ORDER_BY_ID = "/orders/{id:\\d+}";
++
++    /**
++     * Fails closed: every endpoint is listed here, and anything else is refused. A new endpoint
++     * answers 403 until it gets a rule (ADR-0003).
++     */
+     @Bean
+     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
++        AuthorizationManager<RequestAuthorizationContext> canRead =
++                allOf(hasAuthority("SCOPE_orders:read"), hasRole(USER_ROLE));
++        AuthorizationManager<RequestAuthorizationContext> canWrite =
++                allOf(hasAuthority("SCOPE_orders:write"), hasRole(USER_ROLE));
++
+         http.csrf(AbstractHttpConfigurer::disable)
+                 .sessionManagement(
+                         session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                 .authorizeHttpRequests(
+                         authorize ->
+                                 authorize
+-                                        .requestMatchers(HttpMethod.GET, "/orders/**")
+-                                        .access(
+-                                                allOf(
+-                                                        hasAuthority("SCOPE_orders:read"),
+-                                                        hasRole(USER_ROLE)))
++                                        // Spring forwards errors to /error internally. Without
++                                        // this, a 500 would reach the caller as 401 or 403.
++                                        .dispatcherTypeMatchers(DispatcherType.ERROR)
++                                        .permitAll()
++                                        .requestMatchers(HttpMethod.GET, "/orders", ORDER_BY_ID)
++                                        .access(canRead)
++                                        .requestMatchers(HttpMethod.POST, "/orders")
++                                        .access(canWrite)
++                                        .requestMatchers(HttpMethod.PUT, ORDER_BY_ID)
++                                        .access(canWrite)
++                                        .requestMatchers(HttpMethod.DELETE, ORDER_BY_ID)
++                                        .access(canWrite)
++                                        .requestMatchers(
++                                                HttpMethod.POST,
++                                                ORDER_BY_ID + "/confirm",
++                                                ORDER_BY_ID + "/cancel")
++                                        .access(canWrite)
+                                         .anyRequest()
+-                                        .access(
+-                                                allOf(
+-                                                        hasAuthority("SCOPE_orders:write"),
+-                                                        hasRole(USER_ROLE))))
++                                        .denyAll())
+                 .oauth2ResourceServer(
+                         oauth2 ->
+                                 oauth2.jwt(
+diff --git a/backend/product-service/src/main/java/com/fahim/productservice/config/SecurityConfig.java b/backend/product-service/src/main/java/com/fahim/productservice/config/SecurityConfig.java
+index b5f4877..6fa3dd6 100644
+--- a/backend/product-service/src/main/java/com/fahim/productservice/config/SecurityConfig.java
++++ b/backend/product-service/src/main/java/com/fahim/productservice/config/SecurityConfig.java
+@@ -1,5 +1,6 @@
+ package com.fahim.productservice.config;
+ 
++import jakarta.servlet.DispatcherType;
+ import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Configuration;
+ import org.springframework.http.HttpMethod;
+@@ -12,9 +13,14 @@ import org.springframework.security.web.SecurityFilterChain;
+ @Configuration
+ public class SecurityConfig {
+ 
+-    /** Shared realm role that gates every catalog write. Reads are public. */
++    /** Shared realm role that gates everything except the two public catalog reads. */
+     private static final String ADMIN_ROLE = "admin";
+ 
++    /**
++     * Fails closed: only the listed reads are public, anything else needs {@code admin} (ADR-0003).
++     * The id is digits only, because a plain {@code {id}} would also match a new {@code
++     * /products/stats}.
++     */
+     @Bean
+     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+         http.csrf(AbstractHttpConfigurer::disable)
+@@ -23,7 +29,12 @@ public class SecurityConfig {
+                 .authorizeHttpRequests(
+                         authorize ->
+                                 authorize
+-                                        .requestMatchers(HttpMethod.GET, "/products/**")
++                                        // Spring forwards errors to /error internally. Without
++                                        // this, a 500 would reach the caller as 401 or 403.
++                                        .dispatcherTypeMatchers(DispatcherType.ERROR)
++                                        .permitAll()
++                                        .requestMatchers(
++                                                HttpMethod.GET, "/products", "/products/{id:\\d+}")
+                                         .permitAll()
+                                         .anyRequest()
+                                         .hasRole(ADMIN_ROLE))
+diff --git a/backend/user-service/src/main/java/com/fahim/userservice/config/SecurityConfig.java b/backend/user-service/src/main/java/com/fahim/userservice/config/SecurityConfig.java
+index 2465544..15c884b 100644
+--- a/backend/user-service/src/main/java/com/fahim/userservice/config/SecurityConfig.java
++++ b/backend/user-service/src/main/java/com/fahim/userservice/config/SecurityConfig.java
+@@ -1,5 +1,6 @@
+ package com.fahim.userservice.config;
+ 
++import jakarta.servlet.DispatcherType;
+ import org.springframework.context.annotation.Bean;
+ import org.springframework.context.annotation.Configuration;
+ import org.springframework.http.HttpMethod;
+@@ -11,6 +12,10 @@ import org.springframework.security.web.SecurityFilterChain;
+ @Configuration
+ public class SecurityConfig {
+ 
++    /**
++     * Fails closed: every endpoint is listed here, and anything else is refused. A new endpoint
++     * answers 403 until it gets a rule (ADR-0003).
++     */
+     @Bean
+     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+         http.csrf(AbstractHttpConfigurer::disable)
+@@ -19,13 +24,23 @@ public class SecurityConfig {
+                 .authorizeHttpRequests(
+                         authorize ->
+                                 authorize
++                                        // Spring forwards errors to /error internally. Without
++                                        // this, a 500 would reach the caller as 401 or 403.
++                                        .dispatcherTypeMatchers(DispatcherType.ERROR)
++                                        .permitAll()
+                                         // Registration must be open: the caller has no account yet,
+                                         // so there is no token it could present. The Gateway is
+                                         // where this endpoint gets rate limited later.
+                                         .requestMatchers(HttpMethod.POST, "/users/register")
+                                         .permitAll()
++                                        .requestMatchers(HttpMethod.GET, "/users/me")
++                                        .authenticated()
++                                        .requestMatchers(HttpMethod.PUT, "/users/me")
++                                        .authenticated()
++                                        .requestMatchers(HttpMethod.DELETE, "/users/me")
++                                        .authenticated()
+                                         .anyRequest()
+-                                        .authenticated())
++                                        .denyAll())
+                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> {}));
+         return http.build();
+     }

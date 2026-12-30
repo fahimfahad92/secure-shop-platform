@@ -53,7 +53,7 @@ flowchart LR
     B -- "F2 login page, password, redirect with code" --> K
     G --- GS
     G -- "F3 code exchange, refresh, end-session,<br/>dev-login password grant (client secret)" --> K
-    G -- "F4 GET /products/** (no token)" --> P
+    G -- "F4 GET /products, /products/{id} (no token)" --> P
     G -- "F5 Bearer access token" --> P & O & U
     O -- "F6 GET /products/{id}<br/>no credentials" --> P
     U -- "F7 Admin API<br/>(client-credentials token)" --> K
@@ -112,5 +112,5 @@ What an attacker wants, and so what the threats protect.
 | Order data | E9 `order_schema` | Per-user purchase history; integrity of prices and quantities |
 | Profile data (PII) | E9 `user_schema` | Name, email, address, phone |
 | Catalog | E9 `product_schema` | Prices and stock; price integrity is what stops paying 0.01 |
-| Availability | E2, E4–E6, E9 | Public endpoints (`GET /products/**`, `POST /users/register`) are open to anyone |
+| Availability | E2, E4–E6, E9 | Public endpoints (`GET /products`, `GET /products/{id}`, `POST /users/register`) are open to anyone |
 

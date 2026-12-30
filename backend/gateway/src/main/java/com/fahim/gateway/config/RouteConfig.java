@@ -9,6 +9,7 @@ import static org.springframework.web.servlet.function.RequestPredicates.method;
 import static org.springframework.web.servlet.function.RequestPredicates.methods;
 import static org.springframework.web.servlet.function.RequestPredicates.path;
 
+import java.util.Arrays;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.client.ClientAuthorizationException;
 import org.springframework.web.servlet.function.RequestPredicate;
+import org.springframework.web.servlet.function.RequestPredicates;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
@@ -38,13 +40,18 @@ public class RouteConfig {
             @Value("${product-service.base-url}") String productServiceUrl,
             @Value("${user-service.base-url}") String userServiceUrl,
             @Value("${order-service.base-url}") String orderServiceUrl) {
-        return publicRoute("product-read", HttpMethod.GET, "/products/**", productServiceUrl)
+        return publicRoute(
+                        "product-read",
+                        HttpMethod.GET,
+                        productServiceUrl,
+                        SecurityConfig.PUBLIC_PRODUCT_READS)
                 .and(
                         relayRoute(
-                                "product-write",
+                                "products",
                                 path("/products/**")
                                         .and(
                                                 methods(
+                                                        HttpMethod.GET,
                                                         HttpMethod.POST,
                                                         HttpMethod.PUT,
                                                         HttpMethod.DELETE)),
@@ -53,16 +60,21 @@ public class RouteConfig {
                         publicRoute(
                                 "user-register",
                                 HttpMethod.POST,
-                                "/users/register",
-                                userServiceUrl))
+                                userServiceUrl,
+                                "/users/register"))
                 .and(relayRoute("users", path("/users/**"), userServiceUrl))
                 .and(relayRoute("orders", path("/orders/**"), orderServiceUrl));
     }
 
     private static RouterFunction<ServerResponse> publicRoute(
-            String id, HttpMethod httpMethod, String pattern, String serviceUrl) {
+            String id, HttpMethod httpMethod, String serviceUrl, String... patterns) {
+        RequestPredicate anyPattern =
+                Arrays.stream(patterns)
+                        .map(RequestPredicates::path)
+                        .reduce(RequestPredicate::or)
+                        .orElseThrow();
         return route(id)
-                .route(path(pattern).and(method(httpMethod)), http())
+                .route(anyPattern.and(method(httpMethod)), http())
                 .before(uri(serviceUrl))
                 .before(removeRequestHeader(HttpHeaders.COOKIE))
                 .before(removeRequestHeader(CSRF_HEADER))

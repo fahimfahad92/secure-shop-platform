@@ -39,6 +39,13 @@ public class SecurityConfig {
 
     public static final String DEV_LOGIN_PATH = "/auth/dev-login";
 
+    /**
+     * The only product paths readable without a session. {@link RouteConfig} uses the same list to
+     * decide which reads travel without a token. Digits only, so a new {@code /products/stats}
+     * isn't public by accident (ADR-0003).
+     */
+    static final String[] PUBLIC_PRODUCT_READS = {"/products", "/products/{id:\\d+}"};
+
     private static final String REGISTER_PATH = "/users/register";
 
     @Bean
@@ -50,7 +57,7 @@ public class SecurityConfig {
         http.authorizeHttpRequests(
                         authorize ->
                                 authorize
-                                        .requestMatchers(HttpMethod.GET, "/products/**")
+                                        .requestMatchers(HttpMethod.GET, PUBLIC_PRODUCT_READS)
                                         .permitAll()
                                         // A new user has no session yet, so sign-up must be open.
                                         .requestMatchers(HttpMethod.POST, REGISTER_PATH)

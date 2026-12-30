@@ -82,4 +82,16 @@ class ProductControllerSecurityTest extends AbstractIntegrationTest {
                                 .content("{\"name\":\"\",\"price\":-1,\"stock\":-5}"))
                 .andExpect(status().isBadRequest());
     }
+
+    /** Finding #19: a new GET under /products is not public until SecurityConfig lists it. */
+    @Test
+    void unlistedGet_noToken_returns401() throws Exception {
+        mockMvc.perform(get("/products/stats")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void unlistedGet_withoutAdminRole_returns403() throws Exception {
+        mockMvc.perform(get("/products/stats").with(jwt().authorities(ORDERS_READ)))
+                .andExpect(status().isForbidden());
+    }
 }

@@ -3,6 +3,7 @@ package com.fahim.userservice;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -146,5 +147,31 @@ class UserControllerSecurityTest extends AbstractIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"fullName\":\"X\"}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deleteMyProfile_noToken_returns401() throws Exception {
+        mockMvc.perform(delete("/users/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deleteMyProfile_withToken_returns204() throws Exception {
+        String sub = UUID.randomUUID().toString();
+        given(keycloakAdminClient.createUser(any(RegisterRequest.class))).willReturn(sub);
+        mockMvc.perform(
+                        post("/users/register")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(REGISTER_JSON))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/users/me").with(jwt().jwt(token -> token.subject(sub))))
+                .andExpect(status().isNoContent());
+    }
+
+    /** Finding #18: a new endpoint is refused until SecurityConfig lists it. */
+    @Test
+    void unlistedPath_withToken_returns403() throws Exception {
+        mockMvc.perform(get("/users/all").with(jwt())).andExpect(status().isForbidden());
+        mockMvc.perform(post("/users/me").with(jwt())).andExpect(status().isForbidden());
     }
 }

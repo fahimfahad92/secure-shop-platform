@@ -135,4 +135,23 @@ class GatewayRoutingTest extends AbstractGatewayTest {
 
         assertThat(STUB.requests()).isEmpty();
     }
+
+    /** Finding #19: only the two catalog reads are public, not every GET under /products. */
+    @Test
+    void unlistedProductGet_withoutSession_returns401_andNothingIsForwarded() throws Exception {
+        mockMvc.perform(get("/products/stats")).andExpect(status().isUnauthorized());
+
+        assertThat(STUB.requests()).isEmpty();
+    }
+
+    @Test
+    void unlistedProductGet_withSession_relaysTheAccessToken() throws Exception {
+        mockMvc.perform(
+                        get("/products/stats")
+                                .with(browserSession("admin-access", "user", "admin")))
+                .andExpect(status().isOk());
+
+        assertThat(STUB.lastRequest().header(HttpHeaders.AUTHORIZATION))
+                .isEqualTo("Bearer admin-access");
+    }
 }
