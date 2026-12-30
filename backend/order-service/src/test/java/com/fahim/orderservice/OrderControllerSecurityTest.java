@@ -153,4 +153,30 @@ class OrderControllerSecurityTest extends AbstractIntegrationTest {
                                 .content(ORDER_JSON))
                 .andExpect(status().isForbidden());
     }
+
+    /** Findings #18 and #19: a new endpoint is refused until SecurityConfig lists it. */
+    @Test
+    void unlistedGet_withReadScopeAndUserRole_returns403() throws Exception {
+        mockMvc.perform(get("/orders/all").with(jwt().authorities(ORDERS_READ, USER_ROLE)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/orders/7/history").with(jwt().authorities(ORDERS_READ, USER_ROLE)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unlistedPath_withAllScopesAndUserRole_returns403() throws Exception {
+        mockMvc.perform(
+                        post("/orders/7/refund")
+                                .with(jwt().authorities(ORDERS_READ, ORDERS_WRITE, USER_ROLE)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(
+                        get("/unlisted")
+                                .with(jwt().authorities(ORDERS_READ, ORDERS_WRITE, USER_ROLE)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unlistedPath_noToken_returns401() throws Exception {
+        mockMvc.perform(get("/orders/all")).andExpect(status().isUnauthorized());
+    }
 }
