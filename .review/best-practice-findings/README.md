@@ -20,7 +20,7 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 - Plan: [`docs/roadmap.md`](../../docs/roadmap.md)
 - ADRs expected when fixing **#30 (replaces #2's), #3, #6, #7, #13** (list: [`docs/roadmap.md`](../../docs/roadmap.md#expected-adrs-for-the-review-findings), rules: [`docs/adr/README.md`](../../docs/adr/README.md)). Write the ADR in `docs/adr/` as part of that finding's fix
 - Workflow: pick one finding → understand it → fix → tests pass → mark it `Done` (Rules above) and move it to `done/`
-- **Threat model links:** #1 → T21, #2 → T18, #3 → T12, #6 → T31 + T32, #15 → T2, #16 → T9. When one of these is fixed, also update `docs/threat-model/` (risk register status, PR, residual DREAD; Control/Gap in the STRIDE file; changelog)
+- **Threat model links:** #1 → T21, #2 → T18, #3 → T12, #6 → T31 + T32, #15 → T2, #16 → T9, #18 + #19 → T44. When one of these is fixed, also update `docs/threat-model/` (risk register status, PR, residual DREAD; Control/Gap in the STRIDE file; changelog)
 - Severity: BLOCKER > MAJOR > MINOR > SUGGESTION
 - Not flagged on purpose (documented in `docs/architecture.md` → "Next plans"): stock race/decrement, client-settable order status, Gateway upstream timeouts, service-to-service auth, registration rate limit
 
@@ -43,8 +43,8 @@ One file per finding, from `/best-practices-review` (moved from the single `best
 | 15 | MINOR | GEN-TEST-01 | [No test for session id rotation on login (threat T2)](015-no-test-session-id-rotation-on.md) | gateway | Step 4 | Open |
 | 16 | MINOR | GEN-TEST-01 | [No test for `PUT /products/{id}` without `admin` (threat T9)](016-no-test-put-products-id-without.md) | product-service | Step 4 | Open |
 | 17 | MINOR | GEN-TEST-01 | [No test for a token from the wrong issuer (ADR-0001 round 1)](017-no-test-token-from-wrong-issuer.md) | order, product, user | Step 4 | Open |
-| 18 | MINOR | SB-SEC | [User and Order Service `anyRequest()` defaults fail open for new endpoints (ADR-0003)](018-user-order-service-anyrequest-defaults-fail.md) | user, order | Step 2 | Open |
-| 19 | MINOR | SB-SEC | [Wildcard matchers on permissive rules (ADR-0003)](019-wildcard-matchers-on-permissive-rules-adr.md) | product, order, gateway | Step 2 | Open |
+| 18 | MINOR | SB-SEC | [User and Order Service `anyRequest()` defaults fail open for new endpoints (ADR-0003)](done/018-user-order-service-anyrequest-defaults-fail.md) | user, order | Step 2 | Done 2026-12-30 (`8849252`, `41b0677`) |
+| 19 | MINOR | SB-SEC | [Wildcard matchers on permissive rules (ADR-0003)](done/019-wildcard-matchers-on-permissive-rules-adr.md) | product, order, gateway | Step 2 | Done 2026-12-30 (`8849252`, `c58c146`, `ae2682a`) |
 | 20 | MINOR | GEN-TEST-01 | [No route-manifest or cross-user ownership test (ADR-0003)](020-no-route-manifest-or-cross-user.md) | order, product, user | Step 4 | Open |
 | 21 | MINOR | SB-SEC | [Unscoped `JpaRepository` methods on owner-scoped repositories (ADR-0004)](021-unscoped-jparepository-methods-on-owner-scoped.md) | order, user | Step 4 | Open |
 | 22 | MINOR | SB-SEC | [Order Service trusts Product Service's reply unchecked (ADR-0009, T38)](done/022-order-service-trusts-product-services-reply.md) | order-service | Step 2 | Done 2026-11-29 (`67931e6`) |

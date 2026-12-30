@@ -2,6 +2,12 @@
 
 One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
 
+## 2026-12-30 — Step 2: fail-closed security rules (#18, #19, ADR-0003)
+
+- **T44 added** (data-flows, E, 2/1/2/2/1 = **8 Medium**) and set to `Verified`: a new endpoint was open to every logged-in user (Order, User) or public (`GET` under `/products`) until someone wrote a rule. Scored low on reproducibility and discoverability because no such endpoint existed. Order and User now end in `denyAll()`, and the public and read rules name exact routes. Residual 6 Low: a rule that is too loose isn't caught until the route manifest (#20, step 4). Commits `8849252` (order), `c58c146` (product), `41b0677` (user), `ae2682a` (gateway) on `fix/fail-closed-security-rules`.
+- **F4** in `system.md` now names the two public reads.
+- No other threat changed. Thirteen High.
+
 ## 2026-12-26 — Plan update, no code change
 
 - **"Fixed in" corrected** for threats whose work had moved out of step 2: T2, T9, T31 and T32 → step 4; T12 → 6a, then 6d; T21 → step 7. The findings had been re-planned on 2026-11-29 without updating the register, and #15 and #16 moved again today, from step 7 to step 4.

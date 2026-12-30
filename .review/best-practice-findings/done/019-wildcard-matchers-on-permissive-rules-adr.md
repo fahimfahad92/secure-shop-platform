@@ -2,10 +2,12 @@
 
 | | |
 |---|---|
-| Status | Open |
+| Status | Done 2026-12-30 (`8849252`, `c58c146`, `ae2682a`) |
 | Severity | MINOR |
 | Rule | SB-SEC |
 | Service | product, order, gateway |
+
+**Status:** Done 2026-12-30, commits `8849252`, `c58c146`, `ae2682a` on `fix/fail-closed-security-rules`. Exact routes in the services and the Gateway, with digits-only ids: the plain `{id}` suggested below would still have matched `/orders/all`. Tests: `OrderControllerSecurityTest.unlistedGet_withReadScopeAndUserRole_returns403`, `ProductControllerSecurityTest.unlistedGet_*`, `GatewayRoutingTest.unlistedProductGet_*`. Task: `tasks/fail-closed-security-rules/`.
 
 **Where:** Product `SecurityConfig` (`GET /products/**` `permitAll`), Order `SecurityConfig` (`GET /orders/**` read + `user`), Gateway `SecurityConfig` (`GET /products/**` `permitAll`) and `RouteConfig` (`publicRoute("product-read", GET, "/products/**")`, no token relay)
 

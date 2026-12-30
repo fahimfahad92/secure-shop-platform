@@ -79,7 +79,8 @@ A request needs three things: a token meant for this service, the right scope an
 1. Spring Security's resource server validates the JWT: signature against Keycloak's JWKS, issuer, expiry.
 2. `jwt.audiences=order-service` rejects a token whose `aud` doesn't include `order-service` (`401`).
 3. `KeycloakRealmRoleConverter` adds `ROLE_*` authorities from `realm_access.roles` next to the `SCOPE_*` ones from `scope`.
-4. `GET /orders/**` needs `SCOPE_orders:read` **and** `ROLE_user`. Every other request needs `SCOPE_orders:write` **and** `ROLE_user`.
+4. `GET /orders` and `GET /orders/{id}` need `SCOPE_orders:read` **and** `ROLE_user`. The write endpoints, `confirm` and `cancel` included, need `SCOPE_orders:write` **and** `ROLE_user`. Anything else is `denyAll()`.
+   An unlisted path, method or non-numeric id answers `403` with a valid token and `401` without one, so a new endpoint is closed until it gets a rule ([ADR-0003](../adr/0003-gateway-checks-session-services-enforce-rules.md)). Spring's internal forward to `/error` is allowed, so a real error keeps its status.
 
 Stateless, CSRF off: the only credential is the bearer header.
 

@@ -14,7 +14,7 @@
 
 ## Context and problem statement
 
-When an order is placed, Order Service calls `GET /products/{id}` on Product Service for the price and stock ([0005](0005-price-from-the-catalog-never-from-the-client.md)). This is the only service-to-service call in v1. It goes to `product-service.base-url` (`http://localhost:8082`), straight to Product Service, not through the Gateway. The endpoint is public: Product Service's `SecurityConfig` permits `GET /products/**` without a token, and the Gateway's `product-read` route exposes it to anyone, logged in or not.
+When an order is placed, Order Service calls `GET /products/{id}` on Product Service for the price and stock ([0005](0005-price-from-the-catalog-never-from-the-client.md)). This is the only service-to-service call in v1. It goes to `product-service.base-url` (`http://localhost:8082`), straight to Product Service, not through the Gateway. The endpoint is public: Product Service's `SecurityConfig` permits `GET /products/{id}` without a token, and the Gateway's `product-read` route exposes it to anyone, logged in or not.
 
 Order Service builds the order from the reply: `stock` for the stock check, `price` for `unit_price` and `total_price`, and `id` for the stored `product_id`. So the reply is not only read, it is trusted.
 
@@ -73,7 +73,7 @@ In v1 Order Service calls Product Service without credentials, because the call 
 
 - `ProductClient` sets no `Authorization` header (code). There is no test for the absence; step 5 adds tests that the header is present and that Product Service rejects the call without it
 - `OrderProductLookupTest` covers the failure mapping: price from Product Service with the client's price ignored, unknown product → `400`, quantity above stock → `409`, Product Service unreachable → `503`
-- Product Service `SecurityConfig` permits only `GET /products/**` without a token; writes stay admin-gated, so the unauthenticated call can't reach them
+- Product Service `SecurityConfig` permits only `GET /products` and `GET /products/{id}` without a token; writes stay admin-gated, so the unauthenticated call can't reach them
 
 ## Migration path
 

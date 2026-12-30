@@ -50,11 +50,12 @@ A validation error answers `400` with every failing field in `message`.
 
 ## How security works
 
-Reads are public. Every other request needs a valid token whose user holds the `admin` realm role.
+The two catalog reads are public. Every other request needs a valid token whose user holds the `admin` realm role.
 
 | Request | Result |
 |---|---|
-| `GET` with no token | `200` |
+| `GET /products` or `GET /products/{id}` with no token | `200` |
+| Any other path, or a non-numeric id, with no token | `401` |
 | `GET` with a bad or wrong-audience token | `401`. A token that is sent is always checked, even on a public endpoint |
 | Write with no token | `401` |
 | Write as `testuser` (role `user` only) | `403` |
@@ -66,7 +67,7 @@ Reads are public. Every other request needs a valid token whose user holds the `
 1. Spring Security's resource server validates the JWT: signature against Keycloak's JWKS, issuer `http://localhost:8081/realms/secure-shop`, expiry.
 2. `spring.security.oauth2.resourceserver.jwt.audiences=product-service` rejects a token whose `aud` doesn't include `product-service` (`401`).
 3. `KeycloakRealmRoleConverter` turns `realm_access.roles` into `ROLE_*` authorities. Spring's default converter only reads `scope`, so without this `hasRole("admin")` would never match. The `SCOPE_*` authorities are kept as well.
-4. `GET /products/**` is `permitAll`. Everything else needs `hasRole("admin")`.
+4. `GET /products` and `GET /products/{id}` (digits only) are `permitAll`. Everything else needs `hasRole("admin")`, so a new `GET` isn't public until it gets a rule ([ADR-0003](../adr/0003-gateway-checks-session-services-enforce-rules.md)). Spring's internal forward to `/error` is allowed, so a real error keeps its status.
 
 No session is created (`STATELESS`) and CSRF is off: the only credential is the bearer header, which a browser never sends on its own.
 

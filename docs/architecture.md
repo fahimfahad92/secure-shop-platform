@@ -87,14 +87,15 @@ Without it, any valid token from the realm would be accepted everywhere, includi
 
 | Service | Endpoint | Needs | Fails with |
 |---|---|---|---|
-| Gateway | `/orders/**`, `/users/**`, writes on `/products/**`, `/auth/me` | A session | `401` |
-| Product | `GET /products/**` | Nothing (but a token, if sent, must be valid) | `401` for a bad token |
-| Product | `POST`, `PUT`, `DELETE` | Role `admin` | `401` / `403` |
+| Gateway | `/orders/**`, `/users/**`, `/auth/me`, and everything under `/products/**` except the two public reads | A session | `401` |
+| Product | `GET /products`, `GET /products/{id}` | Nothing (but a token, if sent, must be valid) | `401` for a bad token |
+| Product | everything else | Role `admin` | `401` / `403` |
 | Order | `GET` | Scope `orders:read` and role `user` | `401` / `403` |
 | Order | writes | Scope `orders:write` and role `user` | `401` / `403` |
 | Order | `/orders/{id}` | The order's owner is the token's `sub` | `404` |
 | User | `POST /users/register` | Nothing | |
 | User | `/users/me` | Any valid token. The profile is looked up by `sub` | `401` |
+| Order, User | any path without a rule | Always refused | `401` / `403` |
 | All three | every authenticated call | `aud` contains the service's own name | `401` |
 
 </details>
@@ -184,7 +185,7 @@ sequenceDiagram
 
 ### Browsing products (public)
 
-`GET /products/**` needs no login. The Gateway forwards it without a token, and Product Service lets it through.
+`GET /products` and `GET /products/{id}` need no login. The Gateway forwards them without a token, and Product Service lets them through.
 
 ```mermaid
 sequenceDiagram

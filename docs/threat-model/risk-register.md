@@ -71,6 +71,7 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | T41 | User denies an action (no audit trail) | [external-entities](stride/external-entities.md) | R | 1/2/2/2/1 = 8 Medium | | 6 (Phase 7 audit logging) | Open | |
 | T42 | Anyone acts as the operator with default credentials | [external-entities](stride/external-entities.md) | S | 3/3/3/3/3 = **15 High** | | 4 (same fix as T27, T32) | Open | |
 | T43 | Seeded `adminuser`/`test` (and `testuser`/`test`) in every realm import | [keycloak](stride/keycloak.md) | S | 2/3/3/3/2 = **13 High** | | 4 (realm hardening: seeded users out of non-dev imports, with T26) | Open | Dev-only fixtures by decision ([ADR-0006](../adr/0006-realm-as-code-secrets-as-placeholders.md)); acceptable only while the realm is imported on a developer machine. Found by the ADR review (round 1) |
+| T44 | A new endpoint is open until someone writes a rule for it | [data-flows](stride/data-flows.md) | E | 2/1/2/2/1 = 8 Medium | 2/1/1/1/1 = 6 Low | 2 (findings #18, #19) | Verified | `OrderControllerSecurityTest.unlistedPath_withAllScopesAndUserRole_returns403`, `ProductControllerSecurityTest.unlistedGet_noToken_returns401`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `GatewayRoutingTest.unlistedProductGet_withoutSession_returns401_andNothingIsForwarded` |
 
 ## Notes on the scores
 

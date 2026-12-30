@@ -46,3 +46,4 @@ Each stage ends at a gate: Claude stops, and the next stage starts only after ap
 | [tx-profile-update](tx-profile-update/task.md) | #30: ProfileService.update without a transaction | secure-shop finding #30 | secure-shop-platform | not started | 2026-11-08 | |
 | [tx-profile-delete](tx-profile-delete/task.md) | #30: ProfileService.delete, DELETE_PENDING / DELETE_FAILED status | secure-shop finding #30 + #1 | secure-shop-platform | not started | 2026-11-08 | |
 | [tx-99-archunit-no-transactional](tx-99-archunit-no-transactional/task.md) | #30 last part: ArchUnit rule banning @Transactional | secure-shop finding #30 (last part of the breakdown) | secure-shop-platform | not started | 2026-11-08 | |
+| [fail-closed-security-rules](fail-closed-security-rules/task.md) | #18 + #19: deny unlisted endpoints, no wildcard on permissive rules | secure-shop findings #18 + #19 | secure-shop-platform | drill | 2026-12-26 | |

@@ -68,7 +68,8 @@ Registration is open, because a new user has no token yet. Everything else needs
 
 1. Spring Security's resource server validates the JWT: signature against Keycloak's JWKS, issuer, expiry.
 2. `jwt.audiences=user-service` rejects a token without `user-service` in `aud` (`401`).
-3. `POST /users/register` is `permitAll`. Everything else is `authenticated()`. No role or scope check: any logged-in user may manage their own profile.
+3. `POST /users/register` is `permitAll`. `GET`, `PUT` and `DELETE /users/me` are `authenticated()`, with no role or scope check: any logged-in user may manage their own profile. Anything else is `denyAll()`.
+   An unlisted path or method answers `403` with a valid token and `401` without one, so a new endpoint is closed until it gets a rule ([ADR-0003](../adr/0003-gateway-checks-session-services-enforce-rules.md)). Spring's internal forward to `/error` is allowed, so a real error keeps its status.
 4. The controller reads `sub` from the token and uses it as the profile key. There's no id in the path or the body to swap.
 
 Stateless, CSRF off.

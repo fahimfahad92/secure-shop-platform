@@ -28,8 +28,8 @@ Checked in order, first match wins.
 
 | Route | Match | Goes to | Session | Token sent |
 |---|---|---|---|---|
-| `product-read` | `GET /products/**` | Product `:8082` | Not needed | No |
-| `product-write` | `POST`/`PUT`/`DELETE /products/**` | Product | Required | Yes |
+| `product-read` | `GET /products`, `GET /products/{id}` (digits only) | Product `:8082` | Not needed | No |
+| `products` | any other `GET`, and `POST`/`PUT`/`DELETE`, on `/products/**` | Product | Required | Yes |
 | `user-register` | `POST /users/register` | User `:8083` | Not needed | No |
 | `users` | `/users/**` | User | Required | Yes |
 | `orders` | `/orders/**` | Order `:8080` | Required | Yes |
