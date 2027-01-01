@@ -22,6 +22,14 @@
 
 Health checks must not use `curl` with `keycloak.localhost`: it connects to its own container (ADR-0017).
 
+From the ADR-0018 review (7.5/10, accepted with an override), to handle here:
+
+- `docker compose up` without `--build` keeps using an old image. Document the right command.
+- `docker/.env` has to exist before the first start. `python3 e2e/run.py setup` creates it.
+- CI tests one jar and the image build compiles another. The full-stack check has to run against the real images.
+- CI runners start without Docker's layer cache. Measure the build time first.
+- Copy `pom.xml` and download the dependencies before copying `src`, so later builds reuse that layer.
+
 ## Stage log
 
 | Stage | Date | Status | Note |

@@ -25,4 +25,4 @@ ADR-0017 changed after its first review (8/10, REVISE): the override inside cont
 
 ## Open
 
-ADR-0018 is not graded yet. It has to be before `containerize-services` starts.
+Nothing. ADR-0018 was graded after the merge, see `close.md`.

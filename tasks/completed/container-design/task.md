@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | Reference | Step 3, task 1 of 10 |
-| Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
+| Source | [`docs/requirements/04-devsecops-pipeline.md`](../../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
 | Target branch | `docs/container-design` |
 | Depends on | — |
 | Related | #04 Phase 0 (design); ADR-0001, 0009, 0010, 0014; T40 |
-| Stage | close |
+| Stage | done |
 | Created | 2027-01-01 |
 
 ## Task
@@ -32,4 +32,5 @@ Decided by Fahim 2027-01-01:
 | analysis | 2027-01-01 | approved | All five decisions approved. Four Keycloak address designs run in containers; `localhost` as issuer does not work for the Gateway by configuration alone |
 | plan | 2027-01-01 | approved | |
 | patch | 2027-01-01 | approved | Applied so it can be reviewed in the files; the diff was hard to read. 17 documents. Keycloak login at `keycloak.localhost` works in Chrome (Fahim, 2027-01-01) |
-| close | 2027-01-01 | waiting for the ADR-0018 grade | ADR-0017: 9/10, ACCEPT, defense passed |
+| close | 2027-01-01 | approved | ADR-0017: 9/10, ACCEPT, defense passed. ADR-0018: 7.5/10, override by Fahim |
+| drill | 2027-01-01 | skipped | ADR-0017 was defended in its review |

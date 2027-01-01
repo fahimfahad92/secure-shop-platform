@@ -26,7 +26,7 @@ Target: 8/10
 | [0015](0015-no-transactional-failures-recorded-as-state.md) | No `@Transactional`; failures recorded as state | architecture | high | Accepted | 9 | 2 (review findings) |
 | [0016](0016-order-status-changes-only-through-actions.md) | Order status changes only through actions; transitions are conditional updates | architecture | normal | Accepted | 8 | 2 (review findings) |
 | [0017](0017-one-keycloak-address-for-browser-and-containers.md) | One Keycloak address for browser and containers: `keycloak.localhost:9090` | architecture | high | Proposed | 9 | 3 (#04) |
-| [0018](0018-multi-stage-dockerfile-per-service.md) | One multi-stage Dockerfile per service | architecture | normal | Proposed | | 3 (#04) |
+| [0018](0018-multi-stage-dockerfile-per-service.md) | One multi-stage Dockerfile per service | architecture | normal | Proposed (override) | 7.5 | 3 (#04) |
 
 0001 to 0011 are retroactive: they record decisions #01 v1 already made. 0012 to 0014 accept risks from the [threat model](../threat-model/risk-register.md).
 
