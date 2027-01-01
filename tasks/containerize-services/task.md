@@ -8,7 +8,7 @@
 | Target branch | `feat/containerize-services`, from `main` |
 | Depends on | container-design, port-renumber |
 | Related | #04 Phase 0; T40 (13 High) |
-| Stage | not started |
+| Stage | patch |
 | Created | 2027-01-01 |
 
 ## Task
@@ -35,3 +35,6 @@ From the ADR-0018 review (7.5/10, accepted with an override), to handle here:
 | Stage | Date | Status | Note |
 |---|---|---|---|
 | — | 2027-01-01 | created | Part of the step 3 breakdown |
+| analysis | 2027-01-01 | approved | Built and ran the whole stack in a throwaway clone |
+| plan | 2027-01-01 | approved | |
+| patch | 2027-01-01 | applied and committed | Full-stack check 160 passed, BUG-001 known. Found BUG-002. Chrome login and CI image build still open |

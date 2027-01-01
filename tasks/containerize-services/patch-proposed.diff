@@ -1,0 +1,974 @@
+diff --git a/.github/workflows/build-service.yml b/.github/workflows/build-service.yml
+index 2cc9e10..17a6ce8 100644
+--- a/.github/workflows/build-service.yml
++++ b/.github/workflows/build-service.yml
+@@ -16,6 +16,10 @@ on:
+         type: string
+         default: "21"
+ 
++permissions:
++  contents: read
++
++# Actions are pinned to a commit: a tag can be moved to other code (T46).
+ jobs:
+   build:
+     name: ${{ inputs.service }}
+@@ -26,10 +30,10 @@ jobs:
+         working-directory: backend/${{ inputs.service }}
+     steps:
+       - name: Check out repository
+-        uses: actions/checkout@v4
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+ 
+       - name: Set up JDK ${{ inputs.java-version }}
+-        uses: actions/setup-java@v4
++        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+         with:
+           distribution: temurin
+           java-version: ${{ inputs.java-version }}
+@@ -59,9 +63,23 @@ jobs:
+ 
+       - name: Upload test reports
+         if: ${{ !cancelled() }}
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         with:
+           name: surefire-reports-${{ inputs.service }}
+           path: backend/${{ inputs.service }}/target/surefire-reports/
+           if-no-files-found: ignore
+           retention-days: 7
++
++  # Same Dockerfile as docker compose uses. Built to prove that it works, not pushed anywhere.
++  image:
++    name: ${{ inputs.service }} image
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++    steps:
++      - name: Check out repository
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++
++      - name: Build image
++        env:
++          SERVICE: ${{ inputs.service }}
++        run: docker build --tag "secure-shop-$SERVICE" "backend/$SERVICE"
+diff --git a/.github/workflows/gateway.yml b/.github/workflows/gateway.yml
+index f54ef1b..1f6de05 100644
+--- a/.github/workflows/gateway.yml
++++ b/.github/workflows/gateway.yml
+@@ -15,6 +15,9 @@ on:
+       - .github/workflows/build-service.yml
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ concurrency:
+   group: gateway-${{ github.ref }}
+   cancel-in-progress: true
+diff --git a/.github/workflows/order-service.yml b/.github/workflows/order-service.yml
+index 53c66a0..2de401b 100644
+--- a/.github/workflows/order-service.yml
++++ b/.github/workflows/order-service.yml
+@@ -15,6 +15,9 @@ on:
+       - .github/workflows/build-service.yml
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ concurrency:
+   group: order-service-${{ github.ref }}
+   cancel-in-progress: true
+diff --git a/.github/workflows/product-service.yml b/.github/workflows/product-service.yml
+index e5e504d..6a50bdd 100644
+--- a/.github/workflows/product-service.yml
++++ b/.github/workflows/product-service.yml
+@@ -15,6 +15,9 @@ on:
+       - .github/workflows/build-service.yml
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ concurrency:
+   group: product-service-${{ github.ref }}
+   cancel-in-progress: true
+diff --git a/.github/workflows/user-service.yml b/.github/workflows/user-service.yml
+index f53a03a..5b83ee8 100644
+--- a/.github/workflows/user-service.yml
++++ b/.github/workflows/user-service.yml
+@@ -15,6 +15,9 @@ on:
+       - .github/workflows/build-service.yml
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ concurrency:
+   group: user-service-${{ github.ref }}
+   cancel-in-progress: true
+diff --git a/backend/gateway/.dockerignore b/backend/gateway/.dockerignore
+new file mode 100644
+index 0000000..af23cdd
+--- /dev/null
++++ b/backend/gateway/.dockerignore
+@@ -0,0 +1,6 @@
++# Only what the build needs. Everything else, secrets included, stays out of the image (T47).
++*
++!.mvn/
++!mvnw
++!pom.xml
++!src/
+diff --git a/backend/gateway/Dockerfile b/backend/gateway/Dockerfile
+new file mode 100644
+index 0000000..7292e4f
+--- /dev/null
++++ b/backend/gateway/Dockerfile
+@@ -0,0 +1,14 @@
++# Plain on purpose: runs as root on a full JRE image until step 4 hardens it (ADR-0018).
++FROM eclipse-temurin:21-jdk AS build
++WORKDIR /build
++COPY .mvn .mvn
++COPY mvnw pom.xml ./
++COPY src src
++# The four services share one Maven download cache, which also survives a pom.xml change.
++# Tests run in CI, not here: they need Docker themselves.
++RUN --mount=type=cache,id=secure-shop-m2,target=/root/.m2 ./mvnw -B -ntp -q -DskipTests package
++
++FROM eclipse-temurin:21-jre
++WORKDIR /app
++COPY --from=build /build/target/*.jar app.jar
++ENTRYPOINT ["java", "-jar", "app.jar"]
+diff --git a/backend/order-service/.dockerignore b/backend/order-service/.dockerignore
+new file mode 100644
+index 0000000..af23cdd
+--- /dev/null
++++ b/backend/order-service/.dockerignore
+@@ -0,0 +1,6 @@
++# Only what the build needs. Everything else, secrets included, stays out of the image (T47).
++*
++!.mvn/
++!mvnw
++!pom.xml
++!src/
+diff --git a/backend/order-service/Dockerfile b/backend/order-service/Dockerfile
+new file mode 100644
+index 0000000..7292e4f
+--- /dev/null
++++ b/backend/order-service/Dockerfile
+@@ -0,0 +1,14 @@
++# Plain on purpose: runs as root on a full JRE image until step 4 hardens it (ADR-0018).
++FROM eclipse-temurin:21-jdk AS build
++WORKDIR /build
++COPY .mvn .mvn
++COPY mvnw pom.xml ./
++COPY src src
++# The four services share one Maven download cache, which also survives a pom.xml change.
++# Tests run in CI, not here: they need Docker themselves.
++RUN --mount=type=cache,id=secure-shop-m2,target=/root/.m2 ./mvnw -B -ntp -q -DskipTests package
++
++FROM eclipse-temurin:21-jre
++WORKDIR /app
++COPY --from=build /build/target/*.jar app.jar
++ENTRYPOINT ["java", "-jar", "app.jar"]
+diff --git a/backend/product-service/.dockerignore b/backend/product-service/.dockerignore
+new file mode 100644
+index 0000000..af23cdd
+--- /dev/null
++++ b/backend/product-service/.dockerignore
+@@ -0,0 +1,6 @@
++# Only what the build needs. Everything else, secrets included, stays out of the image (T47).
++*
++!.mvn/
++!mvnw
++!pom.xml
++!src/
+diff --git a/backend/product-service/Dockerfile b/backend/product-service/Dockerfile
+new file mode 100644
+index 0000000..7292e4f
+--- /dev/null
++++ b/backend/product-service/Dockerfile
+@@ -0,0 +1,14 @@
++# Plain on purpose: runs as root on a full JRE image until step 4 hardens it (ADR-0018).
++FROM eclipse-temurin:21-jdk AS build
++WORKDIR /build
++COPY .mvn .mvn
++COPY mvnw pom.xml ./
++COPY src src
++# The four services share one Maven download cache, which also survives a pom.xml change.
++# Tests run in CI, not here: they need Docker themselves.
++RUN --mount=type=cache,id=secure-shop-m2,target=/root/.m2 ./mvnw -B -ntp -q -DskipTests package
++
++FROM eclipse-temurin:21-jre
++WORKDIR /app
++COPY --from=build /build/target/*.jar app.jar
++ENTRYPOINT ["java", "-jar", "app.jar"]
+diff --git a/backend/user-service/.dockerignore b/backend/user-service/.dockerignore
+new file mode 100644
+index 0000000..af23cdd
+--- /dev/null
++++ b/backend/user-service/.dockerignore
+@@ -0,0 +1,6 @@
++# Only what the build needs. Everything else, secrets included, stays out of the image (T47).
++*
++!.mvn/
++!mvnw
++!pom.xml
++!src/
+diff --git a/backend/user-service/Dockerfile b/backend/user-service/Dockerfile
+new file mode 100644
+index 0000000..7292e4f
+--- /dev/null
++++ b/backend/user-service/Dockerfile
+@@ -0,0 +1,14 @@
++# Plain on purpose: runs as root on a full JRE image until step 4 hardens it (ADR-0018).
++FROM eclipse-temurin:21-jdk AS build
++WORKDIR /build
++COPY .mvn .mvn
++COPY mvnw pom.xml ./
++COPY src src
++# The four services share one Maven download cache, which also survives a pom.xml change.
++# Tests run in CI, not here: they need Docker themselves.
++RUN --mount=type=cache,id=secure-shop-m2,target=/root/.m2 ./mvnw -B -ntp -q -DskipTests package
++
++FROM eclipse-temurin:21-jre
++WORKDIR /app
++COPY --from=build /build/target/*.jar app.jar
++ENTRYPOINT ["java", "-jar", "app.jar"]
+diff --git a/docker/docker-compose.debug.yml b/docker/docker-compose.debug.yml
+new file mode 100644
+index 0000000..e846d7a
+--- /dev/null
++++ b/docker/docker-compose.debug.yml
+@@ -0,0 +1,24 @@
++# On top of docker-compose.yml, for Postman, curl, or a service started from the IDE:
++#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d
++# Opens the internal ports, on this computer only, and turns dev login on.
++services:
++  postgres:
++    ports:
++      - "127.0.0.1:5432:5432"
++
++  order-service:
++    ports:
++      - "127.0.0.1:8081:8081"
++
++  product-service:
++    ports:
++      - "127.0.0.1:8082:8082"
++
++  user-service:
++    ports:
++      - "127.0.0.1:8083:8083"
++
++  gateway:
++    environment:
++      SPRING_PROFILES_ACTIVE: dev
++      KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:?set it in docker/.env}
+diff --git a/docker/docker-compose.yml b/docker/docker-compose.yml
+index 0dd25fb..4792ad8 100644
+--- a/docker/docker-compose.yml
++++ b/docker/docker-compose.yml
+@@ -1,3 +1,20 @@
++# The whole shop: docker compose -f docker/docker-compose.yml up -d
++# Only the Gateway (8080) and Keycloak (9090) can be opened, and only from this computer.
++# For Postman, curl or a service in the IDE, add docker-compose.debug.yml.
++
++x-healthcheck: &healthcheck
++  interval: 10s
++  timeout: 3s
++  retries: 5
++  # While starting: ask every second, failures don't count yet.
++  start_period: 90s
++  start_interval: 1s
++
++# Builds from the current source on every "up", so an old image never runs by accident.
++x-service: &service
++  pull_policy: build
++  restart: unless-stopped
++
+ services:
+   postgres:
+     image: postgres:16
+@@ -7,10 +24,14 @@ services:
+       POSTGRES_USER: postgres
+       POSTGRES_PASSWORD: postgres
+       POSTGRES_DB: secure_shop
+-    ports:
+-      - "5432:5432"
++    networks:
++      - data
+     volumes:
+       - ./postgres-data:/var/lib/postgresql/data
++    healthcheck:
++      <<: *healthcheck
++      # Over TCP: the temporary server of the first start answers on the socket only.
++      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "secure_shop"]
+ 
+   keycloak:
+     image: quay.io/keycloak/keycloak:26.5.2
+@@ -26,6 +47,8 @@ services:
+       # (ADR-0017). The port is part of it too, so Keycloak listens on 9090 inside as well.
+       KC_HTTP_PORT: 9090
+       KC_HOSTNAME: http://keycloak.localhost:9090
++      # Readiness on port 9000, used by the health check below. Not published.
++      KC_HEALTH_ENABLED: "true"
+       # Substituted into the ${...} placeholders of the realm file at import time.
+       # Real values live in docker/.env (gitignored); see docker/.env.example.
+       KEYCLOAK_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_GATEWAY_CLIENT_SECRET:?set it in docker/.env}
+@@ -34,6 +57,105 @@ services:
+     ports:
+       # This computer only: the admin console is on the same port.
+       - "127.0.0.1:9090:9090"
++    networks:
++      app:
++        aliases:
++          # curl ignores this alias and connects to its own container (ADR-0017). Java follows it.
++          - keycloak.localhost
+     volumes:
+       - ./keycloak-data:/opt/keycloak/data
+       - ./keycloak/secure-shop-realm.json:/opt/keycloak/data/import/secure-shop-realm.json:ro
++    healthcheck:
++      <<: *healthcheck
++      # The image has no curl or wget, only bash.
++      test:
++        - CMD
++        - bash
++        - -c
++        - >-
++          exec 3<>/dev/tcp/127.0.0.1/9000 &&
++          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
++          grep -q '200 OK' <&3
++
++  # The services have no health endpoint until step 4, so any HTTP answer counts as up.
++
++  product-service:
++    <<: *service
++    build: ../backend/product-service
++    image: secure-shop-product-service
++    container_name: secure-shop-product-service
++    environment:
++      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/secure_shop?currentSchema=product_schema
++    networks:
++      - app
++      - data
++    depends_on:
++      postgres:
++        condition: service_healthy
++    healthcheck:
++      <<: *healthcheck
++      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8082/"]
++
++  order-service:
++    <<: *service
++    build: ../backend/order-service
++    image: secure-shop-order-service
++    container_name: secure-shop-order-service
++    environment:
++      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/secure_shop?currentSchema=order_schema
++      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
++    networks:
++      - app
++      - data
++    depends_on:
++      postgres:
++        condition: service_healthy
++    healthcheck:
++      <<: *healthcheck
++      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8081/"]
++
++  user-service:
++    <<: *service
++    build: ../backend/user-service
++    image: secure-shop-user-service
++    container_name: secure-shop-user-service
++    environment:
++      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/secure_shop?currentSchema=user_schema
++      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in docker/.env}
++    networks:
++      - app
++      - data
++    depends_on:
++      postgres:
++        condition: service_healthy
++    healthcheck:
++      <<: *healthcheck
++      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8083/"]
++
++  gateway:
++    <<: *service
++    build: ../backend/gateway
++    image: secure-shop-gateway
++    container_name: secure-shop-gateway
++    environment:
++      ORDER_SERVICE_BASE_URL: http://order-service:8081
++      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
++      USER_SERVICE_BASE_URL: http://user-service:8083
++      KEYCLOAK_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_GATEWAY_CLIENT_SECRET:?set it in docker/.env}
++    ports:
++      - "127.0.0.1:8080:8080"
++    networks:
++      - app
++    depends_on:
++      # Reads Keycloak's discovery document at startup and stops if it can't.
++      keycloak:
++        condition: service_healthy
++    healthcheck:
++      <<: *healthcheck
++      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8080/"]
++
++networks:
++  # Gateway, services, Keycloak.
++  app:
++  # Services and Postgres. The Gateway and Keycloak face the browser, so they can't reach it.
++  data:
+diff --git a/e2e/docker-compose.e2e.yml b/e2e/docker-compose.e2e.yml
+index 2bac040..149ad42 100644
+--- a/e2e/docker-compose.e2e.yml
++++ b/e2e/docker-compose.e2e.yml
+@@ -1,4 +1,4 @@
+-# Used by e2e/run.py on top of docker/docker-compose.yml. Own containers and no folders from
++# Used by e2e/run.py on top of the files in docker/. Own containers and no folders from
+ # docker/, so a run never touches the development database or realm. Paths are relative to docker/.
+ services:
+   postgres:
+@@ -11,3 +11,19 @@ services:
+     restart: "no"
+     volumes: !override
+       - ./keycloak/secure-shop-realm.json:/opt/keycloak/data/import/secure-shop-realm.json:ro
++
++  product-service:
++    container_name: secure-shop-e2e-product-service
++    restart: "no"
++
++  order-service:
++    container_name: secure-shop-e2e-order-service
++    restart: "no"
++
++  user-service:
++    container_name: secure-shop-e2e-user-service
++    restart: "no"
++
++  gateway:
++    container_name: secure-shop-e2e-gateway
++    restart: "no"
+diff --git a/e2e/scenarios.py b/e2e/scenarios.py
+index d9a084e..b05da8f 100644
+--- a/e2e/scenarios.py
++++ b/e2e/scenarios.py
+@@ -65,7 +65,9 @@ def new_product(browser, price=10.00, stock=5):
+ 
+ 
+ def new_order(browser, product, quantity=2):
+-    return _must(browser.post("/orders", {"productId": product, "quantity": quantity}), 201).json
++    order = _must(browser.post("/orders", {"productId": product, "quantity": quantity}), 201).json
++    # Read it back: the first answer has more precise timestamps than the stored order (BUG-002).
++    return _must(browser.get(f"/orders/{order['id']}"), 200).json
+ 
+ 
+ def user_token(username="testuser", password="test"):
+@@ -83,6 +85,29 @@ def _must(reply, status):
+ # --- scenarios -----------------------------------------------------------------------------------
+ 
+ 
++def closed_ports(check):
++    """Only the Gateway and Keycloak can be opened, only from this computer, and dev login is off (T40)"""
++    expected = {("127.0.0.1", 8080), ("127.0.0.1", 9090)}
++    check.equal(stack.published_ports(), expected, "published: 8080 and 9090, on 127.0.0.1")
++    for port, name in stack.PORTS.items():
++        is_open = port in (8080, 9090)
++        check.equal(stack.port_open(port), is_open, f"{name} on this computer: {'open' if is_open else 'closed'}")
++    address = stack.network_address()
++    if address is None:
++        print("  --    not on a network, so the network address was not tried")
++    else:
++        reachable = [name for port, name in stack.PORTS.items() if stack.port_open(port, address)]
++        check.equal(reachable, [], "nothing answers on the network address")
++
++    postgres = stack.address_of("postgres")
++    check.that(stack.can_connect("order-service", postgres, 5432), "Order Service reaches Postgres")
++    check.that(stack.can_connect("gateway", "order-service", 8081), "the Gateway reaches Order Service")
++    for service in ("gateway", "keycloak"):
++        check.that(not stack.can_connect(service, postgres, 5432), f"{service} can't reach Postgres")
++
++    check.status(Browser().dev_login("testuser", "test"), 404, "dev login")
++
++
+ def public_access(check):
+     """Without a session only the two catalog reads are open"""
+     product = new_product(admin())
+@@ -308,15 +333,14 @@ def product_outage(check):
+     product = new_product(admin())
+     order = new_order(shopper, product)
+     path = f"/orders/{order['id']}"
+-    state = stack.load_state()
+-    stack.stop_service(state, "product-service")
++    stack.stop_service("product-service")
+     try:
+         check.status(shopper.post("/orders", {"productId": product, "quantity": 1}), 503, "place an order")
+         check.status(shopper.post(path + "/confirm"), 503, "confirm an order")
+         check.equal(shopper.get("/orders").json, [order], "the list shows only the old order, still PENDING")
+         check.status(shopper.post(path + "/cancel"), 200, "cancel needs no Product Service")
+     finally:
+-        stack.start_service(state, "product-service")
++        stack.start_service("product-service")
+     check.status(shopper.post("/orders", {"productId": product, "quantity": 1}), 201, "place an order once it is back")
+ 
+ 
+@@ -324,7 +348,7 @@ def logs(check):
+     """The logs of this run show no leaked connection, token or password (always runs last)"""
+     secrets = list(stack.load_state()["secrets"].values())
+     for name in stack.SERVICES:
+-        text = stack.log_file(name).read_text(encoding="utf-8", errors="replace")
++        text = stack.log_of(name)
+         check.that("Started " in text, f"{name}: the log was read")
+         check.that("Connection leak detection triggered" not in text, f"{name}: no connection held over 2 s")
+         check.that("eyJ" not in text, f"{name}: no token in the log")
+@@ -332,9 +356,14 @@ def logs(check):
+         check.that("ORPHANED KEYCLOAK USER" not in text, f"{name}: no orphaned Keycloak user")
+ 
+ 
+-ALL = [
+-    public_access,
++# In the setup people start: internal ports closed, no dev login.
++IN_DEFAULT = [
++    closed_ports,
+     browser_login,
++]
++# With docker-compose.debug.yml on top: dev login, and services called directly.
++IN_DEBUG = [
++    public_access,
+     dev_login,
+     registration,
+     catalog_admin,
+@@ -346,6 +375,7 @@ ALL = [
+     product_outage,
+     logs,
+ ]
++ALL = IN_DEFAULT + IN_DEBUG
+ 
+ 
+ def run(names):
+@@ -356,6 +386,7 @@ def run(names):
+     stack.load_state()
+     check = Checks()
+     for scenario in [s for s in ALL if not names or s.__name__ in names]:
++        stack.use(stack.DEFAULT if scenario in IN_DEFAULT else stack.DEBUG)
+         print(f"\n{scenario.__name__}: {scenario.__doc__}", flush=True)
+         before = check.passed + len(check.failures) + len(check.known)
+         try:
+diff --git a/e2e/setup.py b/e2e/setup.py
+index b8dee13..ad4dfdd 100644
+--- a/e2e/setup.py
++++ b/e2e/setup.py
+@@ -15,7 +15,7 @@ ENV_EXAMPLE = stack.ROOT / "docker" / ".env.example"
+ 
+ def run():
+     """Prints one line per check. Returns 0 when everything is ready, 2 otherwise."""
+-    results = [_python(), _java(), _docker(), _compose(), _keycloak_name(), _ports(), _dev_secrets()]
++    results = [_python(), _docker(), _compose(), _keycloak_name(), _ports(), _dev_secrets()]
+     for ok, text in results:
+         print(("  ok       " if ok else "  MISSING  ") + text)
+     if all(ok for ok, _ in results):
+@@ -30,14 +30,6 @@ def _python():
+     return sys.version_info >= (3, 9), f"Python {version} (needs 3.9 or later)"
+ 
+ 
+-def _java():
+-    output = _output([stack.java(), "-version"])
+-    found = re.search(r'version "(\d+)', output or "")
+-    if found is None:
+-        return False, "JDK 21: java was not found. Install it, or set JAVA_HOME to it"
+-    return int(found.group(1)) >= 21, f"Java {found.group(1)} at '{stack.java()}' (needs 21 or later)"
+-
+-
+ def _docker():
+     if shutil.which("docker") is None:
+         return False, "Docker: not installed. Install Docker Desktop"
+diff --git a/e2e/stack.py b/e2e/stack.py
+index 44f63a6..4fc363a 100644
+--- a/e2e/stack.py
++++ b/e2e/stack.py
+@@ -2,20 +2,17 @@
+ 
+ import json
+ import os
++import re
+ import secrets
+ import shutil
+-import signal
+ import socket
+ import subprocess
+-import time
+-import urllib.error
+-import urllib.request
+-from concurrent.futures import ThreadPoolExecutor
+ from pathlib import Path
+ 
+ ROOT = Path(__file__).resolve().parent.parent
+ RUN_DIR = ROOT / "e2e" / ".run"
+ STATE_FILE = RUN_DIR / "state.json"
++PROJECT = "secure-shop-e2e"
+ WINDOWS = os.name == "nt"
+ 
+ # One name for browser, services and containers (ADR-0017). It is part of every token.
+@@ -27,14 +24,10 @@ ORDER = "http://localhost:8081"
+ PRODUCT = "http://localhost:8082"
+ USER = "http://localhost:8083"
+ 
+-# Service name -> (URL that answers once it is up, the status it answers with).
+-SERVICES = {
+-    "product-service": (PRODUCT + "/products", 200),
+-    "order-service": (ORDER + "/orders", 401),
+-    "user-service": (USER + "/users/me", 401),
+-    "gateway": (GATEWAY + "/", 200),
+-}
++SERVICES = ("product-service", "order-service", "user-service", "gateway")
+ PORTS = {5432: "Postgres", 8080: "Gateway", 8081: "Order", 8082: "Product", 8083: "User", 9090: "Keycloak"}
++# What people start, and the same with the internal ports open and dev login on.
++DEFAULT, DEBUG = "default", "debug"
+ KEYCLOAK_NAME_HELP = (
+     f"{KEYCLOAK_HOST} does not lead to this computer. Add this line to the hosts file"
+     f" (/etc/hosts, on Windows C:\\Windows\\System32\\drivers\\etc\\hosts): 127.0.0.1 {KEYCLOAK_HOST}"
+@@ -50,23 +43,14 @@ class StackError(Exception):
+     """The stack could not be started or used; the message says what to do."""
+ 
+ 
+-def log_file(service):
+-    return RUN_DIR / (service + ".log")
+-
+-
+ def load_state():
+     if not STATE_FILE.exists():
+         raise StackError("The stack is not running. Start it with: python3 e2e/run.py up")
+     return json.loads(STATE_FILE.read_text())
+ 
+ 
+-def save_state(state):
+-    STATE_FILE.write_text(json.dumps(state, indent=2))
+-    if not WINDOWS:
+-        STATE_FILE.chmod(0o600)
+-
+-
+ def up():
++    """Builds the images and starts the default stack."""
+     if STATE_FILE.exists():
+         raise StackError("A run is already up (or was not cleaned up). Stop it with: python3 e2e/run.py down")
+     if shutil.which("docker") is None or _quiet(["docker", "info"]) != 0:
+@@ -80,40 +64,105 @@ def up():
+     RUN_DIR.mkdir(exist_ok=True)
+     for old in RUN_DIR.glob("*.log"):
+         old.unlink()
+-    state = {"secrets": {name: secrets.token_hex(32) for name in SECRET_NAMES}, "pids": {}}
+-    save_state(state)
+-
+-    print("Starting Postgres and Keycloak, building the four services ...", flush=True)
+-    with ThreadPoolExecutor() as pool:
+-        containers = pool.submit(_start_containers, state)
+-        for build in [pool.submit(_build, name) for name in SERVICES]:
+-            build.result()
+-        containers.result()
+-
+-    print("Starting the services ...", flush=True)
+-    for name in SERVICES:
+-        _spawn(state, name)
+-    for name in SERVICES:
+-        _wait_for_service(state, name)
++    state = {"secrets": {name: secrets.token_hex(32) for name in SECRET_NAMES}, "setup": DEFAULT}
++    _save_state(state)
++
++    print("Building the four images ...", flush=True)
++    _must(_compose(state, "build", "--quiet"), "Building the images")
++    print("Starting the stack ...", flush=True)
++    _start(state)
+     print("Stack is up. Gateway: " + GATEWAY, flush=True)
+ 
+ 
++def use(setup):
++    """Switches the running stack to DEFAULT or DEBUG. Data is kept; does nothing if it is there already."""
++    state = load_state()
++    if state["setup"] == setup:
++        return
++    print(f"\nSwitching to the {setup} setup ...", flush=True)
++    _save_logs(state)  # the services get new containers, and their logs go with the old ones
++    state["setup"] = setup
++    _save_state(state)
++    _start(state)
++
++
+ def down():
+     if not STATE_FILE.exists():
+         print("Nothing to stop.")
+         return
+     state = load_state()
+-    for name in list(state["pids"]):
+-        stop_service(state, name)
+-    result = _compose(state, "down", "--volumes", "--timeout", "5")
+-    if result.returncode != 0:
+-        raise StackError("docker compose down failed:\n" + result.stdout)
++    _save_logs(state)
++    # By name only, so that it also works when a compose file is broken.
++    _must(_run(["docker", "compose", "--project-name", PROJECT, "down", "--volumes", "--timeout", "5"]), "docker compose down")
+     STATE_FILE.unlink()
+     print("Stack stopped, its data is gone. Logs stay in e2e/.run/", flush=True)
+ 
+ 
++def stop_service(name):
++    _must(_compose(load_state(), "stop", "--timeout", "15", name), f"Stopping {name}")
++
++
++def start_service(name):
++    _must(_compose(load_state(), "up", "--detach", "--no-build", "--no-deps", "--wait", name), f"Starting {name}")
++
++
++def log_of(name):
++    """Everything a service logged in this run, including containers that were replaced since."""
++    saved = _log_file(name)
++    return (saved.read_text(encoding="utf-8") if saved.exists() else "") + _live_log(load_state(), name)
++
++
++def published_ports():
++    """(address, port) of every port this stack publishes, as Docker reports it."""
++    ids = _must(_compose(load_state(), "ps", "--quiet"), "docker compose ps").split()
++    bindings = _must(
++        _run(["docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", *ids]), "docker inspect"
++    )
++    return {
++        (host["HostIp"], int(host["HostPort"]))
++        for line in bindings.splitlines()
++        for hosts in json.loads(line).values()
++        for host in hosts or []
++    }
++
++
++def address_of(name):
++    """A container's own address on its network (the first one, if it has two)."""
++    container = _must(_compose(load_state(), "ps", "--quiet", name), "docker compose ps").strip()
++    found = _must(
++        _run(["docker", "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", container]),
++        "docker inspect",
++    )
++    return found.split()[0]
++
++
++def can_connect(service, host, port):
++    """Whether a container can open a TCP connection to host:port."""
++    if not re.fullmatch(r"[\w.-]+", host):
++        raise ValueError(host)
++    probe = f"timeout 3 bash -c 'exec 3<>/dev/tcp/{host}/{int(port)}'"
++    return _compose(load_state(), "exec", "-T", service, "bash", "-c", probe).returncode == 0
++
++
++def network_address():
++    """This computer's address on the local network, or None when it isn't on one."""
++    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
++        try:
++            probe.connect(("192.0.2.1", 9))  # UDP: picks a route, sends nothing
++            address = probe.getsockname()[0]
++        except OSError:
++            return None
++    return None if address.startswith("127.") else address
++
++
++def port_open(port, address="127.0.0.1"):
++    with socket.socket() as probe:
++        probe.settimeout(0.5)
++        return probe.connect_ex((address, port)) == 0
++
++
+ def busy_ports():
+-    return [f"{port} ({name})" for port, name in PORTS.items() if _port_open(port)]
++    return [f"{port} ({name})" for port, name in PORTS.items() if port_open(port)]
+ 
+ 
+ def keycloak_name_resolves():
+@@ -125,150 +174,62 @@ def keycloak_name_resolves():
+     return all(address[4][0] in ("127.0.0.1", "::1") for address in found)
+ 
+ 
+-def java():
+-    home = os.environ.get("JAVA_HOME")
+-    return str(Path(home) / "bin" / "java") if home else "java"
++def _start(state):
++    result = _compose(state, "up", "--detach", "--no-build", "--wait", "--wait-timeout", "180")
++    if result.returncode != 0:
++        _save_logs(state)
++        raise StackError(f"The stack did not start. Logs: {RUN_DIR}\n{result.stdout[-3000:]}")
++
++
++def _save_state(state):
++    STATE_FILE.write_text(json.dumps(state, indent=2))
++    if not WINDOWS:
++        STATE_FILE.chmod(0o600)
+ 
+ 
+-def start_service(state, name):
+-    _spawn(state, name)
+-    _wait_for_service(state, name)
++def _save_logs(state):
++    for name in (*SERVICES, "keycloak", "postgres"):
++        with open(_log_file(name), "a", encoding="utf-8") as log:
++            log.write(_live_log(state, name))
+ 
+ 
+-def stop_service(state, name):
+-    pid = state["pids"].pop(name, None)
+-    if pid is not None and _is_ours(pid, name):
+-        if WINDOWS:
+-            _quiet(["taskkill", "/PID", str(pid), "/T", "/F"])
+-        else:
+-            os.kill(pid, signal.SIGTERM)
+-            deadline = time.time() + 15
+-            while _is_ours(pid, name) and time.time() < deadline:
+-                _reap(pid)
+-                time.sleep(0.1)
+-            if _is_ours(pid, name):
+-                os.kill(pid, signal.SIGKILL)
+-    save_state(state)
++def _live_log(state, name):
++    result = _compose(state, "logs", "--no-color", "--no-log-prefix", name)
++    return result.stdout if result.returncode == 0 else ""
+ 
+ 
+-def _start_containers(state):
+-    result = _compose(state, "up", "--detach")
+-    if result.returncode != 0:
+-        raise StackError("docker compose up failed:\n" + result.stdout)
+-    _wait_for(REALM + "/.well-known/openid-configuration", 200, 120, "Keycloak", "docker logs secure-shop-e2e-keycloak")
++def _log_file(name):
++    return RUN_DIR / (name + ".log")
+ 
+ 
+ def _compose(state, *args):
+-    command = [
+-        "docker", "compose", "--project-name", "secure-shop-e2e",
+-        "--file", str(ROOT / "docker" / "docker-compose.yml"),
+-        "--file", str(ROOT / "e2e" / "docker-compose.e2e.yml"),
+-    ]
+-    return subprocess.run(
+-        command + list(args),
+-        env={**os.environ, **state["secrets"]},
+-        stdout=subprocess.PIPE,
+-        stderr=subprocess.STDOUT,
+-        text=True,
+-    )
++    files = [ROOT / "docker" / "docker-compose.yml"]
++    if state["setup"] == DEBUG:
++        files.append(ROOT / "docker" / "docker-compose.debug.yml")
++    files.append(ROOT / "e2e" / "docker-compose.e2e.yml")
++    command = ["docker", "compose", "--project-name", PROJECT]
++    for file in files:
++        command += ["--file", str(file)]
++    return _run(command + list(args), {**os.environ, **state["secrets"]})
+ 
+ 
+-def _build(name):
+-    folder = ROOT / "backend" / name
+-    wrapper = str(folder / ("mvnw.cmd" if WINDOWS else "mvnw"))
+-    # "clean" so that a jar left over from another version can't be the one that runs.
+-    result = subprocess.run(
+-        [wrapper, "-B", "-ntp", "-q", "-DskipTests", "clean", "package"],
+-        cwd=folder,
++def _run(command, env=None):
++    return subprocess.run(
++        command,
++        env=env,
++        stdin=subprocess.DEVNULL,
+         stdout=subprocess.PIPE,
+         stderr=subprocess.STDOUT,
+         text=True,
++        encoding="utf-8",
++        errors="replace",
+     )
+-    if result.returncode != 0:
+-        raise StackError(f"Building {name} failed:\n{result.stdout[-3000:]}")
+-
+-
+-def _jar(name):
+-    jars = list((ROOT / "backend" / name / "target").glob(name + "-*.jar"))
+-    if len(jars) != 1:
+-        raise StackError(f"Expected one jar for {name}, found {len(jars)}")
+-    return jars[0]
+-
+-
+-def _spawn(state, name):
+-    command = [java(), "-jar", str(_jar(name))]
+-    if name == "gateway":
+-        command.append("--spring.profiles.active=dev")
+-    with open(log_file(name), "ab") as log:
+-        process = subprocess.Popen(
+-            command,
+-            cwd=ROOT / "backend" / name,
+-            env={**os.environ, **state["secrets"]},
+-            stdin=subprocess.DEVNULL,
+-            stdout=log,
+-            stderr=subprocess.STDOUT,
+-            # Its own group either way, so Ctrl+C in the terminal doesn't stop it halfway.
+-            start_new_session=not WINDOWS,
+-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0,
+-        )
+-    state["pids"][name] = process.pid
+-    save_state(state)
+-
+-
+-def _wait_for_service(state, name):
+-    url, status = SERVICES[name]
+-    pid = state["pids"][name]
+-
+-    def alive():
+-        _reap(pid)
+-        return _is_ours(pid, name)
+-
+-    _wait_for(url, status, 60, name, str(log_file(name)), alive)
+-
+-
+-def _wait_for(url, status, seconds, name, where, alive=lambda: True):
+-    deadline = time.time() + seconds
+-    while time.time() < deadline:
+-        if not alive():
+-            raise StackError(f"{name} stopped while starting. See {where}")
+-        if _status_of(url) == status:
+-            return
+-        time.sleep(0.3)
+-    raise StackError(f"{name} did not answer {status} on {url} within {seconds} s. See {where}")
+-
+-
+-def _status_of(url):
+-    try:
+-        with urllib.request.urlopen(url, timeout=3) as response:
+-            return response.status
+-    except urllib.error.HTTPError as error:
+-        return error.code
+-    except OSError:
+-        return None
+-
+-
+-def _port_open(port):
+-    with socket.socket() as probe:
+-        probe.settimeout(0.5)
+-        return probe.connect_ex(("127.0.0.1", port)) == 0
+-
+-
+-def _is_ours(pid, name):
+-    """True only for our own java process, in case the id was reused after a crash or reboot."""
+-    if WINDOWS:
+-        listing = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], stdout=subprocess.PIPE, text=True)
+-        return "java" in listing.stdout.lower()
+-    listing = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], stdout=subprocess.PIPE, text=True)
+-    return f"{name}-" in listing.stdout and ".jar" in listing.stdout
+ 
+ 
+-def _reap(pid):
+-    """Collects a finished child, which would otherwise stay listed as a zombie."""
+-    if not WINDOWS:
+-        try:
+-            os.waitpid(pid, os.WNOHANG)
+-        except ChildProcessError:
+-            pass  # started by an earlier command, not our child
++def _must(result, what):
++    if result.returncode != 0:
++        raise StackError(f"{what} failed:\n{result.stdout[-3000:]}")
++    return result.stdout
+ 
+ 
+ def _quiet(command):
