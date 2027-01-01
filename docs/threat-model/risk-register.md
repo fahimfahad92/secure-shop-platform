@@ -72,6 +72,9 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | T42 | Anyone acts as the operator with default credentials | [external-entities](stride/external-entities.md) | S | 3/3/3/3/3 = **15 High** | | 4 (same fix as T27, T32) | Open | |
 | T43 | Seeded `adminuser`/`test` (and `testuser`/`test`) in every realm import | [keycloak](stride/keycloak.md) | S | 2/3/3/3/2 = **13 High** | | 4 (realm hardening: seeded users out of non-dev imports, with T26) | Open | Dev-only fixtures by decision ([ADR-0006](../adr/0006-realm-as-code-secrets-as-placeholders.md)); acceptable only while the realm is imported on a developer machine. Found by the ADR review (round 1) |
 | T44 | A new endpoint is open until someone writes a rule for it | [data-flows](stride/data-flows.md) | E | 2/1/2/2/1 = 8 Medium | 2/1/1/1/1 = 6 Low | 2 (findings #18, #19) | Verified | `OrderControllerSecurityTest.unlistedPath_withAllScopesAndUserRole_returns403`, `ProductControllerSecurityTest.unlistedGet_noToken_returns401`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `GatewayRoutingTest.unlistedProductGet_withoutSession_returns401_andNothingIsForwarded` |
+| T45 | Code execution in a service runs as root in its container | [containers-and-ci](stride/containers-and-ci.md) | E | 3/1/1/3/2 = 10 Medium | | 4 (#02 Phases 1 and 4) | Open | Unhardened on purpose until then ([ADR-0018](../adr/0018-multi-stage-dockerfile-per-service.md)) |
+| T46 | GitHub action or base image replaced under the same tag | [containers-and-ci](stride/containers-and-ci.md) | T | 3/1/2/3/2 = 11 Medium | | 3 (actions pinned to commits, read-only `permissions`) → 4 (base image digests) | Open | |
+| T47 | Secret in an image layer | [containers-and-ci](stride/containers-and-ci.md) | I | 3/1/2/3/1 = 10 Medium | | 3 (`.dockerignore`, secrets only at runtime, image scan) | Open | |
 
 ## Notes on the scores
 

@@ -27,6 +27,8 @@ Today's ports appear in 29 files outside `tasks/` (counted 2027-01-01).
 
 Covers service config, the realm's redirect URIs, tests, Postman, curl files, docs and `e2e/`. Accepted ADRs and dated review records keep their text. An existing local `keycloak-data/` keeps the old redirect URIs, so the docs have to say what to do with it.
 
+Keycloak's host name changes in the same edit, from `localhost` to `keycloak.localhost` (ADR-0017), because the same lines change. ADR-0017 has to be graded first.
+
 ## Stage log
 
 | Stage | Date | Status | Note |
