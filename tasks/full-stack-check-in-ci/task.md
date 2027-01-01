@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Reference | Step 3, added 2027-01-01 during `containerize-services` |
-| Source | User decision in [`containerize-services`](../containerize-services/task.md) |
+| Source | User decision in [`containerize-services`](../completed/containerize-services/task.md) |
 | Target repo | secure-shop-platform |
 | Target branch | `ci/full-stack-check-in-ci`, from `main` |
 | Depends on | containerize-services; before `step-3-close` |

@@ -97,7 +97,8 @@ Who follows the alias inside a container, same day:
 - Token refresh: passed in the full-stack check on 2027-01-01, with the services on the host (`port-renumber`)
 - Chrome: login through the Gateway worked the same day (Fahim), with the services on the host
 - With all services in containers: login, relay, logout and token refresh pass in the full-stack check, 2027-01-01 (`containerize-services`)
-- **Not verified yet:** a real browser login with the services in containers; Safari and Firefox; Windows; Linux
+- Chrome: login through the Gateway with all services in containers worked the same day (Fahim)
+- **Not verified yet:** Safari and Firefox; Windows; Linux
 - `containerize-services` runs the full-stack check (`e2e/`) against this setup
 
 ## Migration path
