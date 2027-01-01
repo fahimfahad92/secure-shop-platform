@@ -2,6 +2,14 @@
 
 One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
 
+## 2027-01-01 — Step 3: services in containers
+
+- **T40 → `Verified`**, residual 6 Low. Order, Product and User have no published ports. Test: `closed_ports` in `e2e/scenarios.py`, which also failed when a port was opened on purpose.
+- **T32, T42:** no longer reachable from the network; the Gateway and Keycloak can't reach Postgres either. Both stay `Open` and are not re-scored until step 4 replaces the default passwords.
+- **T46, T47:** step 3 controls in place (pinned actions, read-only token, `.dockerignore`). Both stay `Open` for the scans and base image digests.
+- `system.md`: the planned section became "Containers and networks".
+- No threats added. Twelve High left of thirteen.
+
 ## 2027-01-01 — Step 3: new ports, Keycloak local only
 
 - Ports in `system.md`: Keycloak 9090 (as `keycloak.localhost`, ADR-0017), Gateway 8080, Order 8081.

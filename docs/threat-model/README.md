@@ -5,9 +5,9 @@ What can go wrong in secure-shop-platform, how likely and how bad it is, and whi
 | | |
 |---|---|
 | System | v1: Gateway (BFF), Order, Product and User services, Keycloak, Postgres |
-| Model reflects code at | `chore/port-renumber` (2027-01-01; was `fix/fail-closed-security-rules` @ `ae2682a`, 2026-12-30) |
+| Model reflects code at | `feat/containerize-services` (2027-01-01; was `fix/fail-closed-security-rules` @ `ae2682a`, 2026-12-30) |
 | Method | Data flow diagram → STRIDE per element → DREAD scoring → risk register |
-| Status | Phases 1–3 drafted: system, STRIDE (47 threats), DREAD + "Fixed in" for all. 13 High, all assigned. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
+| Status | Phases 1–3 drafted: system, STRIDE (47 threats), DREAD + "Fixed in" for all. 13 High as first scored, all assigned, T40 fixed. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
 
 Related: [../roadmap.md](../roadmap.md) for what is fixed when, [../architecture.md](../architecture.md) for how the system works, [../adr/](../adr/) for why it works that way.
 

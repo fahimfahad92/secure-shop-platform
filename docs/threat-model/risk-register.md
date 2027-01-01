@@ -16,13 +16,13 @@ One row per threat. Details of each threat: the STRIDE file in "Where". Scoring,
 | 5 | T20 | Registration abuse | 14 High | 6 |
 | 7 | T5 | Session flooding via login start | 13 High | 6 |
 | 7 | T19 | Username enumeration on registration | 13 High | 6 |
-| 7 | T40 | Direct service calls bypass the Gateway | 13 High | 3 |
+| 7 | T40 | Direct service calls bypass the Gateway | 13 High → 6 Low | 3 (`Verified`) |
 | 7 | T43 | Seeded admin with a known password in every realm import | 13 High | 4 |
 | 11 | T1 | Session cookie readable on the network | 12 High | Accepted ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md)) |
 | 11 | T26 | Password grant live at Keycloak via test client | 12 High | 4 |
 | 11 | T37 | No TLS on any flow | 12 High | Accepted ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md)) |
 
-Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is out of scope for this local R&D project. Order → Product (T38), which #05 set out to score, lands at **8 Medium**: it needs a position on the internal network, which v1 doesn't give away (see the notes below).
+Thirteen High as first scored, one of them (T40) fixed: eleven with a step, two (T1, T37) to be accepted because TLS is out of scope for this local R&D project. Order → Product (T38), which #05 set out to score, lands at **8 Medium**: it needs a position on the internal network, which v1 doesn't give away (see the notes below).
 
 ## Register
 
@@ -59,7 +59,7 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | T29 | Stolen refresh token usable up to 10 h | [keycloak](stride/keycloak.md) | E | 3/1/1/1/1 = 7 Low | | 6 (Phase 6 rotation) | Open | |
 | T30 | Keycloak down | [keycloak](stride/keycloak.md) | D | 2/2/2/3/1 = 10 Medium | | Accepted ([ADR-0012](../adr/0012-accept-single-keycloak-instance.md), review 2027-04-24) | Accepted | Single instance by design for this project. Includes loss of `docker/keycloak-data/` (no backup, by decision) |
 | T31 | Shared Postgres superuser | [data-stores](stride/data-stores.md) | E/T | 3/1/2/3/2 = 11 Medium | | 4 (finding #6; moved from step 2, done with the secrets work) | Open | |
-| T32 | Postgres `postgres`/`postgres` on the network | [data-stores](stride/data-stores.md) | E | 3/3/3/3/3 = **15 High** | | 4 (credentials, per-service roles, port not published; finding #6 moved from step 2) | Open | |
+| T32 | Postgres `postgres`/`postgres` on the network | [data-stores](stride/data-stores.md) | E | 3/3/3/3/3 = **15 High** | | 4 (credentials, per-service roles, port not published; finding #6 moved from step 2) | Open | Port closed since step 3 (`closed_ports`); credentials remain |
 | T33 | PII stored unencrypted | [data-stores](stride/data-stores.md) | I | 2/1/2/3/1 = 9 Medium | | Accepted ([ADR-0013](../adr/0013-accept-unencrypted-pii-at-rest.md), review 2027-04-24) | Accepted | Revisit trigger: any real deployment |
 | T34 | Tokens exposed by a Gateway memory dump | [data-stores](stride/data-stores.md) | I | 3/1/1/3/1 = 9 Medium | | 4 (Actuator lockdown keeps `heapdump` off) | Open | No Actuator on the classpath today |
 | T35 | Host files leak (Keycloak H2, `.env`) | [data-stores](stride/data-stores.md) | I | 3/1/2/3/1 = 10 Medium | | 3 (secret scanning) → 4 (Docker secrets) | Open | `.env`, `keycloak-data/` gitignored |
@@ -67,14 +67,14 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
 | T37 | No TLS on any flow | [data-flows](stride/data-flows.md) | I/T | 3/2/2/3/2 = **12 High** | | Accepted ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md), review 2027-05-06) | Accepted | |
 | T38 | Order price from an unauthenticated, unencrypted reply | [data-flows](stride/data-flows.md) | S/T | 2/1/1/3/1 = 8 Medium | | 5 (M2M auth: Product Service knows the caller); reply integrity Accepted ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md), review 2027-05-06) | Open | Service auth doesn't protect the reply; a forged `price` stays possible on the local network. Since PR #16 (finding #22, 2026-11-29) Order Service validates the reply (`id` matches, `price` > 0, `stock` ≥ 0; `ProductClientTest`) and `orders` has `CHECK (unit_price > 0 AND total_price > 0)` (`OrderSchemaTest`). That limits the damage (no zero or negative price, no other product's id) but not the likelihood: a forged, plausible price still passes, so no re-score ([ADR-0009](../adr/0009-order-to-product-unauthenticated-in-v1.md)) |
 | T39 | Signing keys fetched over plain HTTP | [data-flows](stride/data-flows.md) | S | 3/1/1/3/1 = 9 Medium | | Accepted ([ADR-0014](../adr/0014-accept-no-tls-local-rnd.md), review 2027-05-06) | Accepted | |
-| T40 | Direct service calls bypass Gateway-only controls | [data-flows](stride/data-flows.md) | E | 2/3/3/3/2 = **13 High** | | 3 (Phase 0: only the Gateway port published) | Open | |
+| T40 | Direct service calls bypass Gateway-only controls | [data-flows](stride/data-flows.md) | E | 2/3/3/3/2 = **13 High** | 2/1/1/1/1 = 6 Low | 3 (Phase 0: only the Gateway and Keycloak published) | Verified | `closed_ports` in `e2e/scenarios.py`. Run by hand until the full-stack check is in CI |
 | T41 | User denies an action (no audit trail) | [external-entities](stride/external-entities.md) | R | 1/2/2/2/1 = 8 Medium | | 6 (Phase 7 audit logging) | Open | |
-| T42 | Anyone acts as the operator with default credentials | [external-entities](stride/external-entities.md) | S | 3/3/3/3/3 = **15 High** | | 4 (same fix as T27, T32) | Open | |
+| T42 | Anyone acts as the operator with default credentials | [external-entities](stride/external-entities.md) | S | 3/3/3/3/3 = **15 High** | | 4 (same fix as T27, T32) | Open | Not reachable from the network since step 3; credentials remain |
 | T43 | Seeded `adminuser`/`test` (and `testuser`/`test`) in every realm import | [keycloak](stride/keycloak.md) | S | 2/3/3/3/2 = **13 High** | | 4 (realm hardening: seeded users out of non-dev imports, with T26) | Open | Dev-only fixtures by decision ([ADR-0006](../adr/0006-realm-as-code-secrets-as-placeholders.md)); acceptable only while the realm is imported on a developer machine. Found by the ADR review (round 1) |
 | T44 | A new endpoint is open until someone writes a rule for it | [data-flows](stride/data-flows.md) | E | 2/1/2/2/1 = 8 Medium | 2/1/1/1/1 = 6 Low | 2 (findings #18, #19) | Verified | `OrderControllerSecurityTest.unlistedPath_withAllScopesAndUserRole_returns403`, `ProductControllerSecurityTest.unlistedGet_noToken_returns401`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `GatewayRoutingTest.unlistedProductGet_withoutSession_returns401_andNothingIsForwarded` |
 | T45 | Code execution in a service runs as root in its container | [containers-and-ci](stride/containers-and-ci.md) | E | 3/1/1/3/2 = 10 Medium | | 4 (#02 Phases 1 and 4) | Open | Unhardened on purpose until then ([ADR-0018](../adr/0018-multi-stage-dockerfile-per-service.md)) |
-| T46 | GitHub action or base image replaced under the same tag | [containers-and-ci](stride/containers-and-ci.md) | T | 3/1/2/3/2 = 11 Medium | | 3 (actions pinned to commits, read-only `permissions`) → 4 (base image digests) | Open | |
-| T47 | Secret in an image layer | [containers-and-ci](stride/containers-and-ci.md) | I | 3/1/2/3/1 = 10 Medium | | 3 (`.dockerignore`, secrets only at runtime, image scan) | Open | |
+| T46 | GitHub action or base image replaced under the same tag | [containers-and-ci](stride/containers-and-ci.md) | T | 3/1/2/3/2 = 11 Medium | | 3 (actions pinned to commits, read-only `permissions`) → 4 (base image digests) | Open | Step 3 part done: `build-service.yml` and its callers. Base images remain |
+| T47 | Secret in an image layer | [containers-and-ci](stride/containers-and-ci.md) | I | 3/1/2/3/1 = 10 Medium | | 3 (`.dockerignore`, secrets only at runtime, image scan) | Open | `.dockerignore` and runtime secrets done; scans remain |
 
 ## Notes on the scores
 

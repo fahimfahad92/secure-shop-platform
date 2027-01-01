@@ -4,14 +4,16 @@ Running the stack locally, trying it out, testing, and CI.
 
 ## Ports
 
-| What | Port | Started by |
+| What | Port | Can be opened |
 |---|---|---|
-| Gateway | `8080` | `./mvnw spring-boot:run` |
-| Order Service | `8081` | `./mvnw spring-boot:run` |
-| Product Service | `8082` | `./mvnw spring-boot:run` |
-| User Service | `8083` | `./mvnw spring-boot:run` |
-| Keycloak | `9090`, this computer only | Docker Compose |
-| Postgres | `5432` | Docker Compose |
+| Gateway | `8080` | Always |
+| Keycloak | `9090` | Always |
+| Order Service | `8081` | With the debug file |
+| Product Service | `8082` | With the debug file |
+| User Service | `8083` | With the debug file |
+| Postgres | `5432` | With the debug file |
+
+Only from this computer, never from the network.
 
 Use `http://keycloak.localhost:9090` for Keycloak, not `localhost:9090`: the address is part of every token ([ADR-0017](adr/0017-one-keycloak-address-for-browser-and-containers.md)). If the name doesn't work on your computer, add `127.0.0.1 keycloak.localhost` to the hosts file (`/etc/hosts`, on Windows `C:\Windows\System32\drivers\etc\hosts`).
 
@@ -19,7 +21,7 @@ The ports changed on 2027-01-01. With a Keycloak folder from before that, see [M
 
 ## Run the full stack
 
-You need Docker and JDK 21. Maven comes with each service (`./mvnw`).
+You need Docker and Python 3.9 or later.
 
 1. Create the secrets file (first time only):
    ```bash
@@ -27,25 +29,47 @@ You need Docker and JDK 21. Maven comes with each service (`./mvnw`).
    ```
    It checks the tools and fills `docker/.env` with three random values. By hand: copy `docker/.env.example` to `docker/.env` and fill them in (`openssl rand -hex 32`). Details: [keycloak-setup.md](keycloak-setup.md).
 
-2. Start Postgres and Keycloak:
+2. Start everything:
    ```bash
-   docker compose -f docker/docker-compose.yml up -d
+   docker compose -f docker/docker-compose.yml up -d --wait
    ```
-   On the first start Keycloak imports the `secure-shop` realm. Wait until `http://keycloak.localhost:9090` answers.
+   The first time takes a few minutes, because it downloads the base images and Maven packages. It returns once all six containers are healthy.
 
-3. Load the secrets into your shell:
+3. Stop it. Your data stays in `docker/postgres-data/` and `docker/keycloak-data/`:
    ```bash
-   set -a; . docker/.env; set +a
+   docker compose -f docker/docker-compose.yml down
    ```
 
-4. Start the services, one terminal each:
-   ```bash
-   cd backend/product-service && ./mvnw spring-boot:run
-   cd backend/order-service   && ./mvnw spring-boot:run
-   cd backend/user-service    && ./mvnw spring-boot:run
-   cd backend/gateway         && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
-   ```
-   Drop `-Dspring-boot.run.profiles=dev` to run the Gateway without dev login.
+After a code change, run `up` again. It rebuilds what changed; `--build` isn't needed.
+
+### With the internal ports open
+
+Postman's service folders, the curl files and a database client need the internal ports. Dev login is on here and off in the normal setup:
+
+```bash
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d --wait
+```
+
+To go back, run `up` without the debug file.
+
+### Services from the IDE or Maven
+
+Needs JDK 21. Start only Postgres and Keycloak in Docker:
+
+```bash
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d --wait postgres keycloak
+set -a; . docker/.env; set +a
+
+cd backend/product-service && ./mvnw spring-boot:run   # one terminal per service
+cd backend/order-service   && ./mvnw spring-boot:run
+cd backend/user-service    && ./mvnw spring-boot:run
+cd backend/gateway         && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+- Drop `-Dspring-boot.run.profiles=dev` to run the Gateway without dev login.
+- A service and its container can't run at the same time: they use the same port.
+- The Gateway's container can't reach a service in the IDE. To debug one service through the Gateway, run the Gateway on the host too.
+- Services started this way can be reached from the network. Only the containers are closed.
 
 Each service creates its own schema with Flyway on first start. The product catalog starts empty.
 
@@ -172,7 +196,7 @@ GitHub Actions builds each service on its own.
 | `gateway.yml` | Same, for `backend/gateway/**` |
 | `build-service.yml` | Never directly. The four above call it with a service name |
 
-Each run does `./mvnw spotless:check`, then `./mvnw verify`, and uploads the surefire reports as an artifact (kept 7 days). Testcontainers uses the runner's own Docker, so no service containers are declared.
+Each run has two jobs. One does `./mvnw spotless:check`, then `./mvnw verify`, and uploads the surefire reports as an artifact (kept 7 days). The other builds the service's image and throws it away. Testcontainers uses the runner's own Docker, so no service containers are declared.
 
 <details>
 <summary>Notes</summary>
@@ -180,7 +204,8 @@ Each run does `./mvnw spotless:check`, then `./mvnw verify`, and uploads the sur
 - Path filters mean a change in one service doesn't rebuild the others, and each service gets its own check on the PR.
 - A new service needs one more small caller workflow, not a copy of the build steps.
 - `mvnw` must be executable in git (`100755`). A file added from Windows gets `100644`, and the Linux runner fails with "Permission denied". Fix: `git update-index --chmod=+x backend/<service>/mvnw`.
-- Scope is build and test only. Scanning, SBOMs and image hardening belong to the DevSecOps pipeline project.
+- Actions are pinned to a commit, with the version as a comment, and the workflow token is read-only (T46).
+- Scanners come next in [step 3](roadmap.md).
 
 </details>
 

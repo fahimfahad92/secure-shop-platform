@@ -17,27 +17,26 @@ Elements, data flows, trust boundaries and assets. Index and process: [README.md
 | E9 | Postgres | Data store | 5432 | `product_schema`, `order_schema`, `user_schema` in one instance. Every service connects as superuser `postgres` |
 | E10 | Realm export + `docker/.env` | Data store (files) | — | `secure-shop-realm.json` (committed, secrets as `${...}`), `.env` (gitignored, real client secrets) |
 | E11 | Operator | External entity | — | You: starts the stack, uses the Keycloak admin console, Postgres, Postman |
-| E12 | Service containers | Process (runtime) | — | **Planned, step 3.** One container per service, each running E2, E4, E5 or E6 |
-| E13 | CI and image build | Process | — | GitHub Actions: tests today; image builds and scans in step 3. Runs third-party actions and base images |
+| E12 | Service containers | Process (runtime) | — | One container per service, each running E2, E4, E5 or E6. As root until step 4 |
+| E13 | CI and image build | Process | — | GitHub Actions: tests and image builds; scans follow in step 3. Runs third-party actions and base images |
 
-## Planned for step 3: containers
+## Containers and networks
 
-Not built yet. This document describes today's setup until `containerize-services` merges and updates it.
+Since 2027-01-01 (`docker/docker-compose.yml`). Everything published is bound to `127.0.0.1`.
 
-| | Today | After `containerize-services` |
+| | Published | Networks |
 |---|---|---|
-| Services | On the host, all interfaces | In containers, not published |
-| Gateway | `8080`, all interfaces | `127.0.0.1:8080` |
-| Keycloak | `127.0.0.1:9090`, as `keycloak.localhost` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)) | Same |
-| Order / Product / User | `8081` / `8082` / `8083`, all interfaces | Same ports, internal only |
-| Postgres | `5432`, all interfaces | Internal only |
+| Gateway | `8080` | `app` |
+| Keycloak | `9090`, as `keycloak.localhost` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)) | `app` |
+| Order / Product / User | No | `app`, `data` |
+| Postgres | No | `data` |
 
-Two networks:
+The Gateway and Keycloak face the browser and are not on `data`, so they can't reach Postgres.
 
-- **`app`:** Gateway, Order, Product, User, Keycloak
-- **`data`:** Order, Product, User, Postgres. The Gateway and Keycloak are not on it, so they can't reach Postgres
+Two setups differ, both for development only:
 
-A separate debug compose file publishes the internal ports on `127.0.0.1` and turns dev login on. It is for Postman, IDE runs and the full-stack check.
+- **`docker-compose.debug.yml`** publishes the other ports on `127.0.0.1` and turns dev login on.
+- **Services from the IDE or Maven** run on the host and listen on all interfaces, as before.
 
 ## Data flow diagram
 
@@ -103,7 +102,7 @@ Dashed arrows are flows the design doesn't intend but the current setup allows (
 | F9 | Services → Postgres | All reads and writes; Flyway migrations at startup | Username/password `postgres`/`postgres` from `application.properties` | TB4 |
 | F10 | Realm export + `.env` → Keycloak | Clients, roles, scopes, client secrets | File access on the host | TB8 |
 | F11 | Anyone on the network → service ports | Any API call, skipping the Gateway | Same token checks as F5 (services don't trust the Gateway) | TB7 |
-| F12 | Operator → Keycloak admin console (this computer only), Postgres (anyone on the network) | Realm administration; direct SQL | `admin`/`admin`; `postgres`/`postgres` | TB7 |
+| F12 | Operator → Keycloak admin console, Postgres (debug file only); this computer only | Realm administration; direct SQL | `admin`/`admin`; `postgres`/`postgres` | TB7 |
 | F13 | GitHub, Docker Hub, quay.io, Maven Central → CI and image build | Actions, base images, libraries | Nothing of ours: trust in the publisher, TLS and the name or version we ask for | TB10 |
 
 ## Trust boundaries
@@ -116,10 +115,10 @@ Dashed arrows are flows the design doesn't intend but the current setup allows (
 | TB4 | Services ↔ Postgres | F9 | A password shared by all services, with superuser rights over every schema |
 | TB5 | Gateway / services ↔ Keycloak | F3, F8 | Client secret on F3; nothing on F8 beyond reaching the right host. No TLS on either |
 | TB6 | User Service ↔ Keycloak Admin API | F7 | Client secret; service-account roles limited to user management |
-| TB7 | Network ↔ host ports | F11, F12 | Services: their own token checks. Postgres and Keycloak admin: well-known default passwords. Keycloak's port is bound to `127.0.0.1` (since 2027-01-01). Docker publishes `5432` on all interfaces, and Spring Boot binds the services to all interfaces, so the local network can reach those |
+| TB7 | Network ↔ host ports | F11, F12 | Published ports are bound to `127.0.0.1`: the Gateway and Keycloak, plus the rest with the debug file. Services: their own token checks. Postgres and Keycloak admin: well-known default passwords. Services started from the IDE still listen on all interfaces |
 | TB8 | Repository / host files ↔ runtime | F10 | `.env` gitignored; the realm export holds `${...}` placeholders only |
-| TB9 | `app` network ↔ `data` network | F9 | **Planned, step 3.** Only the three services are on both networks |
-| TB10 | Third-party code ↔ our build | F13 | Library versions are fixed in each `pom.xml`. Actions are named by tag. The workflow token is read-only |
+| TB9 | `app` network ↔ `data` network | F9 | Only the three services are on both networks (`closed_ports`) |
+| TB10 | Third-party code ↔ our build | F13 | Library versions are fixed in each `pom.xml`. Actions are pinned to a commit. The workflow token is read-only. Base images are named by tag |
 
 ## Assets
 

@@ -1,7 +1,7 @@
 # product-service — curl requests
 
-Assumes Postgres + Keycloak are up (`docker compose -f docker/docker-compose.yml up -d`) and the
-service is running on `localhost:8082` (`./mvnw spring-boot:run` in `backend/product-service`).
+Needs the stack with the debug file: `docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d --wait`.
+It opens Product Service on `localhost:8082`.
 
 Reads are public. Writes need a token carrying the `admin` realm role (and `product-service` in `aud`, which every token from `secure-shop-test-client` has).
 
