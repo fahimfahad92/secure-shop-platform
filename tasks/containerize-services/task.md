@@ -20,6 +20,8 @@
 - `e2e/` runs against the containers and proves that the other ports are closed (T40).
 - `docs/development.md`: run the full stack in Docker. Check Keycloak's memory (ADR-0001 trigger).
 
+Health checks must not use `curl` with `keycloak.localhost`: it connects to its own container (ADR-0017).
+
 ## Stage log
 
 | Stage | Date | Status | Note |
