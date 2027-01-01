@@ -2,6 +2,15 @@
 
 One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
 
+## 2027-01-01 — Step 3: design for containers, before the code
+
+- **Design modelled, nothing built yet.** `system.md` describes today's setup and has a section on what step 3 changes: two networks, only the Gateway and Keycloak published, both on `127.0.0.1`. New: E12, E13, F13, TB9, TB10.
+- **T45, T46, T47 added** in the new [containers-and-ci](stride/containers-and-ci.md): root in the container (10 Medium, step 4), an action or base image replaced under its tag (11 Medium, steps 3 and 4), a secret in an image layer (10 Medium, step 3).
+- **T27, T32, T40, T42:** planned step 3 control noted in the gap. Status and scores unchanged.
+- CI and container images are now in scope.
+- ADR-0017 and ADR-0018 `Proposed`. ADR-0009, ADR-0010 and ADR-0014 reconfirmed: their triggers fire with containers, and their reasons still hold.
+- Thirteen High.
+
 ## 2026-12-30 — Step 2: fail-closed security rules (#18, #19, ADR-0003)
 
 - **T44 added** (data-flows, E, 2/1/2/2/1 = **8 Medium**) and set to `Verified`: a new endpoint was open to every logged-in user (Order, User) or public (`GET` under `/products`) until someone wrote a rule. Scored low on reproducibility and discoverability because no such endpoint existed. Order and User now end in `denyAll()`, and the public and read rules name exact routes. Residual 6 Low: a rule that is too loose isn't caught until the route manifest (#20, step 4). Commits `8849252` (order), `c58c146` (product), `41b0677` (user), `ae2682a` (gateway) on `fix/fail-closed-security-rules`.

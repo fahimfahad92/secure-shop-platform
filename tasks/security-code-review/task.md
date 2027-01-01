@@ -5,7 +5,7 @@
 | Reference | Step 3, task 9 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `docs/security-code-review`, from `main` |
 | Depends on | adr-threat-lint |
 | Related | #04 Phase 4c |
 | Stage | not started |

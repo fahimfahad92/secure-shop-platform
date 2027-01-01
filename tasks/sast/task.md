@@ -5,7 +5,7 @@
 | Reference | Step 3, task 5 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `ci/sast`, from `main` |
 | Depends on | secret-scanning |
 | Related | #04 Phase 2 |
 | Stage | not started |

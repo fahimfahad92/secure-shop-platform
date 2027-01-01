@@ -79,6 +79,7 @@ We don't set up TLS, because this is a local R&D project where every flow is loo
 - No `server.ssl`, SSL bundle or `sslmode` in any service configuration or in `docker/docker-compose.yml`
 - Every base URL, `issuer-uri` and datasource URL in `backend/*/src/main/resources/application.properties` is `http://localhost` or `jdbc:postgresql://localhost`
 - Keycloak runs `start-dev` (HTTP) in `docker/docker-compose.yml`
+- Planned for step 3 (note added 2027-01-01): in containers the URLs use container names, still over HTTP. Traffic between containers is readable to whoever controls a container on the same network. Ports are published on `127.0.0.1` only
 
 ## Migration path
 
@@ -98,3 +99,4 @@ Review date: 2027-05-06.
 |---|---|---|---|---|
 | 1 | 2026-11-06 | architecture-kata-reviewer | 8.5/10 | REVISE (defense held; ADR missing enforcement, CI trigger, step 3 note) |
 | — | 2026-11-08 | Fahim (approver) | 8.5/10 | ACCEPTED WITH OVERRIDE. Round 1 score stands; the REVISE items (enforcement, CI trigger, step 3 note) are deferred, not required |
+| Reconfirmed | 2027-01-01 | Fahim | 8.5/10 | Trigger: service URLs that are no longer `localhost` (step 3 containers). Everything still runs on one machine, which is what the decision rests on. The open REVISE items stay in finding #28 |

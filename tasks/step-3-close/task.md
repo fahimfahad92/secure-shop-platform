@@ -5,7 +5,7 @@
 | Reference | Step 3, task 10 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `docs/step-3-close`, from `main` |
 | Depends on | security-code-review |
 | Related | #04 Definition of Done |
 | Stage | not started |

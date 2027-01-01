@@ -5,7 +5,7 @@
 | Reference | Step 3, task 3 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `feat/containerize-services`, from `main` |
 | Depends on | container-design, port-renumber |
 | Related | #04 Phase 0; T40 (13 High) |
 | Stage | not started |
@@ -19,6 +19,8 @@
 - CI builds each image, path-filtered.
 - `e2e/` runs against the containers and proves that the other ports are closed (T40).
 - `docs/development.md`: run the full stack in Docker. Check Keycloak's memory (ADR-0001 trigger).
+
+Health checks must not use `curl` with `keycloak.localhost`: it connects to its own container (ADR-0017).
 
 ## Stage log
 

@@ -5,7 +5,7 @@
 | Reference | Step 3, task 4 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `ci/secret-scanning`, from `main` |
 | Depends on | containerize-services |
 | Related | #04 Phase 1; T35 (first half); ADR-0006 (custom rule) |
 | Stage | not started |

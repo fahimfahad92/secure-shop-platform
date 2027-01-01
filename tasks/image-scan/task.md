@@ -5,7 +5,7 @@
 | Reference | Step 3, task 7 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `ci/image-scan`, from `main` |
 | Depends on | dependency-scan |
 | Related | #04 Phase 4 |
 | Stage | not started |

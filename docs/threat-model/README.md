@@ -7,7 +7,7 @@ What can go wrong in secure-shop-platform, how likely and how bad it is, and whi
 | System | v1: Gateway (BFF), Order, Product and User services, Keycloak, Postgres |
 | Model reflects code at | `fix/fail-closed-security-rules` @ `ae2682a` (2026-12-30; was `review-findings` @ `97b7dca`, 2026-11-14) |
 | Method | Data flow diagram → STRIDE per element → DREAD scoring → risk register |
-| Status | Phases 1–3 drafted: system, STRIDE (44 threats), DREAD + "Fixed in" for all. 13 High, all assigned. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
+| Status | Phases 1–3 drafted: system, STRIDE (47 threats), DREAD + "Fixed in" for all. 13 High, all assigned. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
 
 Related: [../roadmap.md](../roadmap.md) for what is fixed when, [../architecture.md](../architecture.md) for how the system works, [../adr/](../adr/) for why it works that way.
 
@@ -20,13 +20,13 @@ Related: [../roadmap.md](../roadmap.md) for what is fixed when, [../architecture
 | [risk-register.md](risk-register.md) | One row per threat: DREAD scores, the step that fixes it, status, evidence | Scoring, planning, and every status change |
 | [changelog.md](changelog.md) | One entry per model update | Every update |
 
-STRIDE files: [gateway](stride/gateway.md) · [product-service](stride/product-service.md) · [order-service](stride/order-service.md) · [user-service](stride/user-service.md) · [keycloak](stride/keycloak.md) · [data-stores](stride/data-stores.md) · [data-flows](stride/data-flows.md) · [external-entities](stride/external-entities.md). A new element (e.g. the Next.js frontend in step 6) gets its own file.
+STRIDE files: [gateway](stride/gateway.md) · [product-service](stride/product-service.md) · [order-service](stride/order-service.md) · [user-service](stride/user-service.md) · [keycloak](stride/keycloak.md) · [data-stores](stride/data-stores.md) · [data-flows](stride/data-flows.md) · [external-entities](stride/external-entities.md) · [containers-and-ci](stride/containers-and-ci.md). A new element (e.g. the Next.js frontend in step 6) gets its own file.
 
 ## Scope and assumptions
 
-**In scope:** the four services, Keycloak, Postgres, every flow between them, and the browser/Postman as clients.
+**In scope:** the four services, Keycloak, Postgres, every flow between them, and the browser/Postman as clients. Since 2027-01-01 also CI and the container images (step 3 builds them, step 4 hardens them).
 
-**Out of scope for now:** CI/CD (comes with step 3, #04), container images (step 3 builds them, step 4 hardens them), the Next.js frontend (step 6), the developer machine itself.
+**Out of scope for now:** the Next.js frontend (step 6), the developer machine itself.
 
 **Assumptions:**
 

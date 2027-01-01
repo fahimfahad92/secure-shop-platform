@@ -1,0 +1,450 @@
+diff --git a/.review/best-practice-findings/028-adr-0014-accepted-its-round-1.md b/.review/best-practice-findings/028-adr-0014-accepted-its-round-1.md
+index bcc1de9..1e04704 100644
+--- a/.review/best-practice-findings/028-adr-0014-accepted-its-round-1.md
++++ b/.review/best-practice-findings/028-adr-0014-accepted-its-round-1.md
+@@ -15,4 +15,6 @@
+ 
+ **Fix direction:** Likely shape: (1) enforcement = step 4 binding published ports to `127.0.0.1` (T40 is step 3); (2) a CI check that fails when a non-dev profile names a non-localhost issuer or base URL over plain HTTP, or similar; (3) step 3 note: container-to-container traffic on the compose network is still plain HTTP, and who can sniff it. Because ADR-0014 is `Accepted`, items that change the decision go in a new ADR that supersedes it; Verification and trigger lines can be added in place.
+ 
++**Progress (2027-01-01):** item 1 is planned for step 3, `containerize-services`: published ports bind to `127.0.0.1`. Item 3 has a note under Verification in ADR-0014. Item 2 (a CI check) is open.
++
+ **When done:** mark it `Done`; ADR-0014 review record → re-review row.
+diff --git a/docs/adr/0009-order-to-product-unauthenticated-in-v1.md b/docs/adr/0009-order-to-product-unauthenticated-in-v1.md
+index 5b80654..cd9c472 100644
+--- a/docs/adr/0009-order-to-product-unauthenticated-in-v1.md
++++ b/docs/adr/0009-order-to-product-unauthenticated-in-v1.md
+@@ -93,3 +93,4 @@ Review date: when step 5 starts.
+ | Round | Date | Reviewer | Score | Verdict |
+ |---|---|---|---|---|
+ | 1 | 2026-11-08 | architecture-kata-reviewer | 8/10 | ACCEPT (defense passed 2026-11-08: the project is local R&D and never goes live, so a local attacker able to spoof Product Service already owns the machine, as in [0014](0014-accept-no-tls-local-rnd.md); server spoofing and mTLS stay out of scope for good) |
++| Reconfirmed | 2027-01-01 | Fahim | — | Trigger: services on a shared network (step 3 containers). The network holds only this project's containers on one machine, and the call still reads only public data. Step 5 supersedes this ADR |
+diff --git a/docs/adr/0010-dev-login-password-grant-behind-a-flag.md b/docs/adr/0010-dev-login-password-grant-behind-a-flag.md
+index 26df556..7d1ffd8 100644
+--- a/docs/adr/0010-dev-login-password-grant-behind-a-flag.md
++++ b/docs/adr/0010-dev-login-password-grant-behind-a-flag.md
+@@ -93,3 +93,4 @@ Review date: 2027-04-24.
+ | Round | Date | Reviewer | Score | Verdict |
+ |---|---|---|---|---|
+ | 1 | 2026-11-08 | architecture-kata-reviewer | 8.5/10 | ACCEPT |
++| Reconfirmed | 2027-01-01 | Fahim | — | Trigger: first shared environment (step 3 containers). A compose stack on one laptop isn't shared. Dev login will be off in the default stack and on only with the debug compose file. The startup guard stays in step 4 |
+diff --git a/docs/adr/0014-accept-no-tls-local-rnd.md b/docs/adr/0014-accept-no-tls-local-rnd.md
+index 11c48a2..c291f5b 100644
+--- a/docs/adr/0014-accept-no-tls-local-rnd.md
++++ b/docs/adr/0014-accept-no-tls-local-rnd.md
+@@ -79,6 +79,7 @@ We don't set up TLS, because this is a local R&D project where every flow is loo
+ - No `server.ssl`, SSL bundle or `sslmode` in any service configuration or in `docker/docker-compose.yml`
+ - Every base URL, `issuer-uri` and datasource URL in `backend/*/src/main/resources/application.properties` is `http://localhost` or `jdbc:postgresql://localhost`
+ - Keycloak runs `start-dev` (HTTP) in `docker/docker-compose.yml`
++- Planned for step 3 (note added 2027-01-01): in containers the URLs use container names, still over HTTP. Traffic between containers is readable to whoever controls a container on the same network. Ports are published on `127.0.0.1` only
+ 
+ ## Migration path
+ 
+@@ -98,3 +99,4 @@ Review date: 2027-05-06.
+ |---|---|---|---|---|
+ | 1 | 2026-11-06 | architecture-kata-reviewer | 8.5/10 | REVISE (defense held; ADR missing enforcement, CI trigger, step 3 note) |
+ | — | 2026-11-08 | Fahim (approver) | 8.5/10 | ACCEPTED WITH OVERRIDE. Round 1 score stands; the REVISE items (enforcement, CI trigger, step 3 note) are deferred, not required |
++| Reconfirmed | 2027-01-01 | Fahim | 8.5/10 | Trigger: service URLs that are no longer `localhost` (step 3 containers). Everything still runs on one machine, which is what the decision rests on. The open REVISE items stay in finding #28 |
+diff --git a/docs/adr/0017-one-keycloak-address-for-browser-and-containers.md b/docs/adr/0017-one-keycloak-address-for-browser-and-containers.md
+new file mode 100644
+index 0000000..a40b7df
+--- /dev/null
++++ b/docs/adr/0017-one-keycloak-address-for-browser-and-containers.md
+@@ -0,0 +1,96 @@
++# 0017. One Keycloak address for the browser and the containers: `keycloak.localhost:9090`
++
++| | |
++|---|---|
++| Status | Proposed |
++| Date | 2027-01-01 |
++| Category | architecture |
++| Impact | high |
++| Deciders | Fahim |
++| Step | 3 (#04 Phase 0) |
++| Drivers | #04 Phase 0; T40 (13 High); [ADR-0001](0001-keycloak-as-the-only-authorization-server.md), [ADR-0002](0002-bff-tokens-stay-in-the-gateway.md) |
++| Supersedes | — |
++| Superseded by | — |
++
++## Context and problem statement
++
++Until step 3 the services run on the host, so browser and services both reach Keycloak at `localhost`. Once the services run in containers that stops being true: inside a container, `localhost` is the container itself.
++
++A token names the address of the Keycloak that issued it (`iss`), and every service refuses a token with a different one. The Gateway depends on the address even more: it reads Keycloak's login, token, key and logout addresses from its `issuer-uri` at startup, and refuses to start if the reply names another issuer.
++
++At which address do the browser, the Gateway and the services reach Keycloak?
++
++## Decision drivers
++
++- Browser login, token refresh and logout at Keycloak all keep working
++- Every issuer check stays on
++- The same setup works in containers and from the IDE
++- No custom security code for a local setup
++
++## Considered options
++
++| Option | Pros | Cons |
++|---|---|---|
++| **One name everywhere: `http://keycloak.localhost:9090`** | Configuration only; one issuer value for browser, containers and IDE; full logout and issuer checks; Keycloak's cookies no longer share the host `localhost` with the Gateway's | Unusual name; some systems need a line in `/etc/hosts`; Keycloak's port must be the same inside and outside the network |
++| `localhost` as the issuer, internal addresses set by hand in the Gateway | Familiar address in the browser | No discovery, so the Gateway doesn't know the logout address and the Keycloak session survives a logout; the ID token's issuer isn't checked |
++| `localhost` as the issuer, Gateway code that reads discovery from the internal address | Familiar address; logout and issuer check stay | Custom code in the login path that only the local setup needs |
++| `host.docker.internal` for everyone | One address, no network alias | Traffic leaves the container network and comes back through the host; not available by default on Linux; the browser's machine has to resolve it too |
++
++## Decision outcome
++
++**Chosen: `http://keycloak.localhost:9090` for everyone.**
++
++- Names under `.localhost` are reserved for loopback (RFC 6761), so on the host the name leads to the published port. In the compose network, `keycloak.localhost` is an alias of the Keycloak container
++- Keycloak listens on `9090` inside the network too (`KC_HTTP_PORT`), because the port is part of the issuer
++- `KC_HOSTNAME=http://keycloak.localhost:9090` fixes the issuer, whatever address a request used
++- Gateway and services use `http://keycloak.localhost:9090/realms/secure-shop` as `issuer-uri`; User Service uses the same host for the admin API
++- The port is published on `127.0.0.1` only
++
++The familiar-address options were rejected because one weakens logout and issuer checks, and the other adds security code to avoid an unusual name.
++
++## One-minute answer
++
++The browser and the containers reach Keycloak at one address, `keycloak.localhost:9090`, because a token carries a single issuer and the Gateway refuses to start when the issuer doesn't match. I tried keeping `localhost`, and the Gateway either didn't start or lost the logout at Keycloak. The cost is an unusual name that some machines have to add to their hosts file.
++
++## Consequences
++
++### Positive
++
++- One value to configure, the same in every environment on a laptop
++- The Gateway's code doesn't change
++
++### Negative (residual risk)
++
++- **Name resolution depends on the machine.** Safari uses the macOS resolver, and failures are reported before macOS 26 ([WebKit 160504](https://bugs.webkit.org/show_bug.cgi?id=160504)). Linux depends on its resolver setup. Fix: `127.0.0.1 keycloak.localhost` in `/etc/hosts`
++- **The admin console shares the port** with the login page, so it is published too. `127.0.0.1` keeps it on this machine; its default password is T27 (step 4)
++- **Plain HTTP stays** ([ADR-0014](0014-accept-no-tls-local-rnd.md)). On the compose network the traffic is readable to whoever controls a container on it
++- **An existing local realm keeps its old addresses**, because Keycloak imports the realm only once. `port-renumber` documents what to do
++
++## Verification
++
++Run on 2027-01-01 with Keycloak 26.5.2 and the Gateway and User Service jars in containers:
++
++| Setup | Result |
++|---|---|
++| Chosen option | Login, `/auth/me`, a relayed call to User Service and the redirect to Keycloak's logout all worked |
++| `localhost` as the Gateway's `issuer-uri` | Gateway didn't start: connection refused |
++| `localhost` as the issuer, internal address as `issuer-uri` | Gateway didn't start: issuer mismatch |
++| `localhost` as the issuer, addresses set by hand | Login worked; logout redirected to `/`, not to Keycloak |
++
++- The login ran from a script. Python and Java on macOS 26.7.5 resolve the name without setup
++- **Not verified yet:** login in a real browser, which also has to accept Keycloak's `Secure` cookies over HTTP at this name; Windows; Linux
++- `containerize-services` runs the full-stack check (`e2e/`) against this setup
++
++## Migration path
++
++Step 9 (AWS) replaces the name with a real domain and HTTPS. Only configuration changes: the same property in each service, `KC_HOSTNAME`, and the realm's redirect addresses.
++
++## Revisit trigger
++
++- A browser or system we need can't use the name, even with an `/etc/hosts` line
++- The stack leaves one machine (step 9)
++
++## Review record
++
++| Round | Date | Reviewer | Score | Verdict |
++|---|---|---|---|---|
+diff --git a/docs/adr/0018-multi-stage-dockerfile-per-service.md b/docs/adr/0018-multi-stage-dockerfile-per-service.md
+new file mode 100644
+index 0000000..c6b1295
+--- /dev/null
++++ b/docs/adr/0018-multi-stage-dockerfile-per-service.md
+@@ -0,0 +1,85 @@
++# 0018. One multi-stage Dockerfile per service
++
++| | |
++|---|---|
++| Status | Proposed |
++| Date | 2027-01-01 |
++| Category | architecture |
++| Impact | normal |
++| Deciders | Fahim |
++| Step | 3 (#04 Phase 0) |
++| Drivers | #04 Phase 0 and Phase 4; #02 Phase 1; T45, T46, T47 |
++| Supersedes | — |
++| Superseded by | — |
++
++## Context and problem statement
++
++The four services have no container images. Step 3 needs images to run the full stack and to scan. Step 4 then hardens them: non-root user, smaller base image, health check, JVM flags.
++
++How are the images built?
++
++## Decision drivers
++
++- A new laptop runs the stack with Docker alone
++- The image always matches the source it was built from
++- Each layer is visible, because hardening it is the point of step 4
++- CI builds one service without touching the others
++
++## Considered options
++
++| Option | Pros | Cons |
++|---|---|---|
++| **Multi-stage Dockerfile per service: build with Maven on a JDK, run on a JRE** | Only Docker needed; image always built from current source; build tools stay out of the final image; every line is ours to harden | CI compiles twice, once for the tests and once for the image; four almost identical files |
++| Dockerfile that copies a jar built outside | Smallest file; no second compile | Needs Java and a Maven build first; a stale jar goes into the image without a warning |
++| Buildpacks (`spring-boot:build-image`) | No Dockerfile; non-root by default; rebases onto patched base images | Hides what step 4 is meant to teach; large builder image; `docker compose build` can't use it |
++| Jib | Fast, no Docker daemon, good layers | One more Maven plugin in four builds; hides the layers; `docker compose build` can't use it |
++
++## Decision outcome
++
++**Chosen: one multi-stage `Dockerfile` in each `backend/<service>/`.**
++
++- Build stage: JDK 21 and the service's own Maven wrapper. Tests are skipped here, because CI runs them in their own job and they need Docker (Testcontainers)
++- Runtime stage: a JRE 21 image and the jar, nothing else
++- **Unhardened on purpose until step 4:** default root user, no runtime flags. The image scan needs a real starting point (#04)
++- A `.dockerignore` per service that lets in only what the build needs (T47)
++- No secret is a build argument or an `ENV` line. Secrets arrive when the container starts
++
++## One-minute answer
++
++Each service has its own Dockerfile that compiles the code in one stage and runs it on a JRE in the next, so a new laptop needs only Docker and the image always matches the source. Buildpacks would give us a hardened image for free, but hardening it ourselves is what the next step is about. The cost is that CI compiles each service twice and we keep four similar files in step.
++
++## Consequences
++
++### Positive
++
++- `docker compose up --build` is the whole setup
++- The compiler, Maven and the source stay out of the final image
++
++### Negative (residual risk)
++
++- **Runs as root** until step 4 (T45, 10 Medium)
++- **Base images are named by tag**, so their content can change between builds (T46, 11 Medium). Digests come in step 4
++- **The first build is slow**, because Maven downloads every dependency. Later builds reuse a cached layer while `pom.xml` is unchanged
++- **Four files can drift apart.** Accepted: shared code is finding #13, step 7
++
++## Verification
++
++Nothing is built yet. `containerize-services` has to show:
++
++- All four images build from a clean clone with Docker alone
++- The full-stack check passes against the containers
++- `docker history` and the files in each final image show no secret, source code or Maven
++
++## Migration path
++
++Moving to Buildpacks or Jib later means deleting the Dockerfiles and changing the CI build step. The services don't change.
++
++## Revisit trigger
++
++- Build time in CI becomes a problem
++- Keeping the four files in step costs more than it teaches, after step 4
++
++## Review record
++
++| Round | Date | Reviewer | Score | Verdict |
++|---|---|---|---|---|
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+index 70586a7..6dfd12c 100644
+--- a/docs/adr/README.md
++++ b/docs/adr/README.md
+@@ -25,6 +25,8 @@ Target: 8/10
+ | [0014](0014-accept-no-tls-local-rnd.md) | Accepted risk: no TLS on any flow, local R&D only (T1, T37, T38, T39) | security | high | Accepted (override) | 8.5 | 1 (#05) |
+ | [0015](0015-no-transactional-failures-recorded-as-state.md) | No `@Transactional`; failures recorded as state | architecture | high | Accepted | 9 | 2 (review findings) |
+ | [0016](0016-order-status-changes-only-through-actions.md) | Order status changes only through actions; transitions are conditional updates | architecture | normal | Accepted | 8 | 2 (review findings) |
++| [0017](0017-one-keycloak-address-for-browser-and-containers.md) | One Keycloak address for browser and containers: `keycloak.localhost:9090` | architecture | high | Proposed | | 3 (#04) |
++| [0018](0018-multi-stage-dockerfile-per-service.md) | One multi-stage Dockerfile per service | architecture | normal | Proposed | | 3 (#04) |
+ 
+ 0001 to 0011 are retroactive: they record decisions #01 v1 already made. 0012 to 0014 accept risks from the [threat model](../threat-model/risk-register.md).
+ 
+diff --git a/docs/requirements/04-devsecops-pipeline.md b/docs/requirements/04-devsecops-pipeline.md
+index bcc2e26..2d9365b 100644
+--- a/docs/requirements/04-devsecops-pipeline.md
++++ b/docs/requirements/04-devsecops-pipeline.md
+@@ -19,10 +19,11 @@ All four `secure-shop-platform` services, plus the repo overall for secret scann
+ 
+ Today `docker/docker-compose.yml` runs only Postgres and Keycloak; the four services run from the IDE or `./mvnw spring-boot:run`, and none has a Dockerfile. Phase 4 (image scan), Phase 5 (DAST against the stack) and all of #02's Dockerfile/compose hardening assume containers exist, so this comes first.
+ 
+-- One `Dockerfile` per service under `backend/<service>/`. Plain and **unhardened on purpose**: single-stage or simple multi-stage, default (root) user, no runtime flags. #02 hardens them; Phase 4 needs real findings to report
++- One `Dockerfile` per service under `backend/<service>/`. Plain and **unhardened on purpose**: simple multi-stage ([ADR-0018](../adr/0018-multi-stage-dockerfile-per-service.md)), default (root) user, no runtime flags. #02 hardens them; Phase 4 needs real findings to report
+ - Add the four services to `docker/docker-compose.yml`, wired to Postgres and Keycloak by container hostname instead of `localhost` (issuer URI, datasource URLs, `*-service.base-url`), secrets from `docker/.env` as today
+-- **Publish only the Gateway** (threat T40, DREAD 13): services, Postgres and Keycloak's admin side sit on an internal compose network with no published ports (or `127.0.0.1` bindings for local debugging), so nothing can call a service around the Gateway. Browser login still needs Keycloak's public endpoints reachable; that hostname decision is the Phase 0 ADR
+-- Keycloak issuer gotcha: the token's `iss` must match what each service expects, whether the caller reached Keycloak as `localhost:8081` (browser) or `keycloak:8080` (container). Decide the hostname strategy (e.g. `KC_HOSTNAME`) and write it down
++- **Publish only the Gateway and Keycloak** (threat T40, DREAD 13; decided 2027-01-01), both on `127.0.0.1`: `8080` and `9090`. Services and Postgres have no published ports, so nothing can call a service around the Gateway. Keycloak's admin console shares its port with the login page. A separate debug compose file publishes the rest on `127.0.0.1`
++- Two networks: `app` (Gateway, services, Keycloak) and `data` (services, Postgres)
++- Keycloak issuer gotcha: the token's `iss` must match what each service expects, whether the caller is the browser or a container. Everyone uses `http://keycloak.localhost:9090` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md))
+ - Startup order: services wait for Postgres and Keycloak (`depends_on` with `condition: service_healthy`)
+ - CI builds each image (path-filtered, same as the existing per-service workflows) so later phases have something to scan
+ - `docs/development.md` gets a "run the full stack in Docker" section. This also closes the open v1 done-criterion in #01 (README documents running the full compose stack with all four services)
+diff --git a/docs/threat-model/README.md b/docs/threat-model/README.md
+index 86ed9ed..ce318e1 100644
+--- a/docs/threat-model/README.md
++++ b/docs/threat-model/README.md
+@@ -7,7 +7,7 @@ What can go wrong in secure-shop-platform, how likely and how bad it is, and whi
+ | System | v1: Gateway (BFF), Order, Product and User services, Keycloak, Postgres |
+ | Model reflects code at | `fix/fail-closed-security-rules` @ `ae2682a` (2026-12-30; was `review-findings` @ `97b7dca`, 2026-11-14) |
+ | Method | Data flow diagram → STRIDE per element → DREAD scoring → risk register |
+-| Status | Phases 1–3 drafted: system, STRIDE (44 threats), DREAD + "Fixed in" for all. 13 High, all assigned. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
++| Status | Phases 1–3 drafted: system, STRIDE (47 threats), DREAD + "Fixed in" for all. 13 High, all assigned. Phase 5 done: ADR-0001 to 0014 reviewed and `Accepted` (2026-11-08; 0014 with an approver override); T1, T30, T33, T37, T39 `Accepted`. Phase 4 (defense in depth) is stretch |
+ 
+ Related: [../roadmap.md](../roadmap.md) for what is fixed when, [../architecture.md](../architecture.md) for how the system works, [../adr/](../adr/) for why it works that way.
+ 
+@@ -20,13 +20,13 @@ Related: [../roadmap.md](../roadmap.md) for what is fixed when, [../architecture
+ | [risk-register.md](risk-register.md) | One row per threat: DREAD scores, the step that fixes it, status, evidence | Scoring, planning, and every status change |
+ | [changelog.md](changelog.md) | One entry per model update | Every update |
+ 
+-STRIDE files: [gateway](stride/gateway.md) · [product-service](stride/product-service.md) · [order-service](stride/order-service.md) · [user-service](stride/user-service.md) · [keycloak](stride/keycloak.md) · [data-stores](stride/data-stores.md) · [data-flows](stride/data-flows.md) · [external-entities](stride/external-entities.md). A new element (e.g. the Next.js frontend in step 6) gets its own file.
++STRIDE files: [gateway](stride/gateway.md) · [product-service](stride/product-service.md) · [order-service](stride/order-service.md) · [user-service](stride/user-service.md) · [keycloak](stride/keycloak.md) · [data-stores](stride/data-stores.md) · [data-flows](stride/data-flows.md) · [external-entities](stride/external-entities.md) · [containers-and-ci](stride/containers-and-ci.md). A new element (e.g. the Next.js frontend in step 6) gets its own file.
+ 
+ ## Scope and assumptions
+ 
+-**In scope:** the four services, Keycloak, Postgres, every flow between them, and the browser/Postman as clients.
++**In scope:** the four services, Keycloak, Postgres, every flow between them, and the browser/Postman as clients. Since 2027-01-01 also CI and the container images (step 3 builds them, step 4 hardens them).
+ 
+-**Out of scope for now:** CI/CD (comes with step 3, #04), container images (step 3 builds them, step 4 hardens them), the Next.js frontend (step 6), the developer machine itself.
++**Out of scope for now:** the Next.js frontend (step 6), the developer machine itself.
+ 
+ **Assumptions:**
+ 
+diff --git a/docs/threat-model/changelog.md b/docs/threat-model/changelog.md
+index eaecf2e..7d69e11 100644
+--- a/docs/threat-model/changelog.md
++++ b/docs/threat-model/changelog.md
+@@ -2,6 +2,15 @@
+ 
+ One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
+ 
++## 2027-01-01 — Step 3: design for containers, before the code
++
++- **Design modelled, nothing built yet.** `system.md` describes today's setup and has a section on what step 3 changes: two networks, only the Gateway and Keycloak published, both on `127.0.0.1`. New: E12, E13, F13, TB9, TB10.
++- **T45, T46, T47 added** in the new [containers-and-ci](stride/containers-and-ci.md): root in the container (10 Medium, step 4), an action or base image replaced under its tag (11 Medium, steps 3 and 4), a secret in an image layer (10 Medium, step 3).
++- **T27, T32, T40, T42:** planned step 3 control noted in the gap. Status and scores unchanged.
++- CI and container images are now in scope.
++- ADR-0017 and ADR-0018 `Proposed`. ADR-0009, ADR-0010 and ADR-0014 reconfirmed: their triggers fire with containers, and their reasons still hold.
++- Thirteen High.
++
+ ## 2026-12-30 — Step 2: fail-closed security rules (#18, #19, ADR-0003)
+ 
+ - **T44 added** (data-flows, E, 2/1/2/2/1 = **8 Medium**) and set to `Verified`: a new endpoint was open to every logged-in user (Order, User) or public (`GET` under `/products`) until someone wrote a rule. Scored low on reproducibility and discoverability because no such endpoint existed. Order and User now end in `denyAll()`, and the public and read rules name exact routes. Residual 6 Low: a rule that is too loose isn't caught until the route manifest (#20, step 4). Commits `8849252` (order), `c58c146` (product), `41b0677` (user), `ae2682a` (gateway) on `fix/fail-closed-security-rules`.
+diff --git a/docs/threat-model/risk-register.md b/docs/threat-model/risk-register.md
+index 9ff0beb..1be7921 100644
+--- a/docs/threat-model/risk-register.md
++++ b/docs/threat-model/risk-register.md
+@@ -72,6 +72,9 @@ Thirteen High: eleven with a step, two (T1, T37) to be accepted because TLS is o
+ | T42 | Anyone acts as the operator with default credentials | [external-entities](stride/external-entities.md) | S | 3/3/3/3/3 = **15 High** | | 4 (same fix as T27, T32) | Open | |
+ | T43 | Seeded `adminuser`/`test` (and `testuser`/`test`) in every realm import | [keycloak](stride/keycloak.md) | S | 2/3/3/3/2 = **13 High** | | 4 (realm hardening: seeded users out of non-dev imports, with T26) | Open | Dev-only fixtures by decision ([ADR-0006](../adr/0006-realm-as-code-secrets-as-placeholders.md)); acceptable only while the realm is imported on a developer machine. Found by the ADR review (round 1) |
+ | T44 | A new endpoint is open until someone writes a rule for it | [data-flows](stride/data-flows.md) | E | 2/1/2/2/1 = 8 Medium | 2/1/1/1/1 = 6 Low | 2 (findings #18, #19) | Verified | `OrderControllerSecurityTest.unlistedPath_withAllScopesAndUserRole_returns403`, `ProductControllerSecurityTest.unlistedGet_noToken_returns401`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `GatewayRoutingTest.unlistedProductGet_withoutSession_returns401_andNothingIsForwarded` |
++| T45 | Code execution in a service runs as root in its container | [containers-and-ci](stride/containers-and-ci.md) | E | 3/1/1/3/2 = 10 Medium | | 4 (#02 Phases 1 and 4) | Open | Unhardened on purpose until then ([ADR-0018](../adr/0018-multi-stage-dockerfile-per-service.md)) |
++| T46 | GitHub action or base image replaced under the same tag | [containers-and-ci](stride/containers-and-ci.md) | T | 3/1/2/3/2 = 11 Medium | | 3 (actions pinned to commits, read-only `permissions`) → 4 (base image digests) | Open | |
++| T47 | Secret in an image layer | [containers-and-ci](stride/containers-and-ci.md) | I | 3/1/2/3/1 = 10 Medium | | 3 (`.dockerignore`, secrets only at runtime, image scan) | Open | |
+ 
+ ## Notes on the scores
+ 
+diff --git a/docs/threat-model/stride/containers-and-ci.md b/docs/threat-model/stride/containers-and-ci.md
+new file mode 100644
+index 0000000..132d245
+--- /dev/null
++++ b/docs/threat-model/stride/containers-and-ci.md
+@@ -0,0 +1,11 @@
++# STRIDE — Containers and CI
++
++Legend, status values and how to update: [../README.md](../README.md). Diagram and IDs (`E…`, `F…`, `TB…`): [../system.md](../system.md). Scores and status per threat: [../risk-register.md](../risk-register.md).
++
++Modelled on 2027-01-01, before the containers are built (step 3, `containerize-services`).
++
++| ID | Element | STRIDE | Threat | Control today | Gap |
++|---|---|---|---|---|---|
++| T45 | E12 Service containers | E | Code execution in a service (e.g. through a vulnerable library) runs as root in its container, with a writable filesystem and default capabilities: tools can be installed, and a container escape starts from root | — | Images are unhardened on purpose until step 4 (#02 Phase 1 and 4, [ADR-0018](../../adr/0018-multi-stage-dockerfile-per-service.md)) |
++| T46 | E13 CI and image build | T | A GitHub action or a base image is replaced under the same tag, and the new content runs in our build or ships in our image | The repository's default workflow token is read-only. Workflows use no secrets | Actions are named by tag (`@v4`), not by commit. No workflow sets its own `permissions`. Base images will be named by tag until step 4 |
++| T47 | E13 Images | I | A secret ends up in an image layer (copied file, build argument, `ENV`) and stays readable to anyone who has the image, even if a later layer deletes it | No images exist yet. `docker/.env` is outside every service's build folder | No `.dockerignore` and no image scan yet (step 3) |
+diff --git a/docs/threat-model/stride/data-flows.md b/docs/threat-model/stride/data-flows.md
+index 311faff..afc4d89 100644
+--- a/docs/threat-model/stride/data-flows.md
++++ b/docs/threat-model/stride/data-flows.md
+@@ -7,6 +7,6 @@ Legend, status values and how to update: [../README.md](../README.md). Diagram a
+ | T37 | All (F1–F9) | I/T | Plain HTTP and JDBC everywhere: cookies, passwords (F2, F7), client secrets (F3, F7), tokens (F5) and DB credentials (F9) readable and changeable on the path | — | No TLS (documented gap) |
+ | T38 | F6 Order → Product | S/T | Anyone can call Product Service as "Order Service", and a response can be changed in transit: a forged `price` in the reply prices the order, so price integrity depends on an unauthenticated, unencrypted call | Since PR #16 (finding #22): `ProductClient` validates the reply. `id` must match the request, `price` be present and > 0, `stock` be present and ≥ 0; an unreadable body is refused. Any failure is a 503 with nothing written (`ProductClientTest`). `orders` has `CHECK (unit_price > 0 AND total_price > 0)` (`OrderSchemaTest.insert_zeroOrNegativePrice_violatesCheck`) | No service authentication (v1 by design, #03) and no TLS: a forged but plausible `price` or `stock` still passes the checks ([ADR-0009](../../adr/0009-order-to-product-unauthenticated-in-v1.md), [ADR-0014](../../adr/0014-accept-no-tls-local-rnd.md)) |
+ | T39 | F8 Services → Keycloak (JWKS) | S | Whoever can answer for `localhost:8081`/the Keycloak host serves their own signing keys, and services accept tokens they mint | Issuer check; on one machine the path is short | JWKS over plain HTTP |
+-| T40 | F11 Direct service calls | E | Gateway-only controls are skipped. Today that's only CSRF (irrelevant for bearer calls), but **any rate limit added at the Gateway (step 6) is bypassed** while service ports stay reachable | Each service enforces its own rules (see T9–T24) | Services bound to all interfaces; no network isolation until step 3/4 containers |
++| T40 | F11 Direct service calls | E | Gateway-only controls are skipped. Today that's only CSRF (irrelevant for bearer calls), but **any rate limit added at the Gateway (step 6) is bypassed** while service ports stay reachable | Each service enforces its own rules (see T9–T24) | Services bound to all interfaces; no network isolation until step 3 (`containerize-services`: only the Gateway and Keycloak are published, on `127.0.0.1`) |
+ | T44 | F4, F5, F11 | E | A new endpoint is reachable before anyone writes a rule for it: open to every logged-in user (Order, User), or public (a new `GET` under `/products`, at the service and the Gateway) | Since 2026-12-30 (findings #18, #19, [ADR-0003](../../adr/0003-gateway-checks-session-services-enforce-rules.md)): Order and User end in `denyAll()`, Product in `hasRole("admin")`; public and read rules name exact routes with digits-only ids, in the services and the Gateway. Tests: `OrderControllerSecurityTest.unlisted*`, `ProductControllerSecurityTest.unlisted*`, `UserControllerSecurityTest.unlistedPath_withToken_returns403`, `GatewayRoutingTest.unlistedProductGet_*` | A listed route with a rule that is too loose, or a query that forgets `sub`, isn't caught. Route manifest and cross-user test: finding #20, step 4 |
+ 
+diff --git a/docs/threat-model/stride/data-stores.md b/docs/threat-model/stride/data-stores.md
+index 41391eb..9bb83ee 100644
+--- a/docs/threat-model/stride/data-stores.md
++++ b/docs/threat-model/stride/data-stores.md
+@@ -5,7 +5,7 @@ Legend, status values and how to update: [../README.md](../README.md). Diagram a
+ | ID | Store | STRIDE | Threat | Control today | Gap |
+ |---|---|---|---|---|---|
+ | T31 | E9 Postgres | E/T | One superuser for all services: a bug or SQL injection in any service can read or change every schema and run DDL | JPA with bound parameters, no native SQL found; each service only *uses* its own schema | Shared `postgres` role (review finding #6) |
+-| T32 | E9 Postgres | E | `postgres`/`postgres` on a port published to all interfaces (TB7): full database for anyone on the network | — | Default credentials, `5432:5432` binding |
++| T32 | E9 Postgres | E | `postgres`/`postgres` on a port published to all interfaces (TB7): full database for anyone on the network | — | Default credentials (step 4), `5432:5432` binding (planned in step 3: not published, and not reachable from the Gateway or Keycloak) |
+ | T33 | E9 Postgres | I | Profile PII (name, email, address, phone) stored in plain columns | Local only | No encryption at rest; acceptable for now, revisit with any real deployment |
+ | T34 | E3 Session store | I | Memory dump of the Gateway exposes every user's tokens | No Actuator on the classpath, so no `/heapdump` endpoint | Needs host access; step 4 decides Actuator exposure when it's added |
+ | T35 | E8 Keycloak store, E10 files | I | Host files leak: H2 store (password hashes, secrets, private keys), `docker/.env` (client secrets) | `.env` and `keycloak-data/` gitignored; realm export holds `${...}` only | No secret scanning yet (step 3) |
+diff --git a/docs/threat-model/stride/external-entities.md b/docs/threat-model/stride/external-entities.md
+index afba7ac..7ab2ff5 100644
+--- a/docs/threat-model/stride/external-entities.md
++++ b/docs/threat-model/stride/external-entities.md
+@@ -5,5 +5,5 @@ Legend, status values and how to update: [../README.md](../README.md). Diagram a
+ | ID | Entity | STRIDE | Threat | Control today | Gap |
+ |---|---|---|---|---|---|
+ | T41 | E1 User | R | A user denies placing, changing or cancelling an order | Order row holds `user_sub` and timestamps | No audit trail of actions (T28, T36) |
+-| T42 | E11 Operator | S | Anyone on the network acts as the operator, using the default credentials | — | Same root cause as T27, T32 |
++| T42 | E11 Operator | S | Anyone on the network acts as the operator, using the default credentials | — | Same root cause as T27, T32. Step 3 takes the ports off the network; step 4 replaces the credentials |
+ 
+diff --git a/docs/threat-model/stride/keycloak.md b/docs/threat-model/stride/keycloak.md
+index 019628b..a108c20 100644
+--- a/docs/threat-model/stride/keycloak.md
++++ b/docs/threat-model/stride/keycloak.md
+@@ -6,7 +6,7 @@ Legend, status values and how to update: [../README.md](../README.md). Diagram a
+ |---|---|---|---|---|
+ | T25 | S | Password guessing on the login page or token endpoint | Registration enforces 8+ characters (`RegisterRequest`) | `bruteForceProtected: false`, no realm password policy, no MFA |
+ | T26 | S | Direct password grant: `secure-shop-test-client` has direct access grants on in the realm itself, whatever the Gateway profile. With its secret, anyone exchanges username + password for tokens straight at Keycloak (no PKCE, no login page) and calls services directly (F11) with all three audiences | Secret in `docker/.env` | The client exists wherever the realm is imported |
+-| T27 | E | Keycloak admin console with `admin`/`admin`, published on all interfaces (TB7): full control of users, roles, clients, secrets and signing keys | — | Default credentials hardcoded in `docker-compose.yml` |
++| T27 | E | Keycloak admin console with `admin`/`admin`, published on all interfaces (TB7): full control of users, roles, clients, secrets and signing keys | — | Default credentials hardcoded in `docker-compose.yml` (step 4). Planned in step 3: published on `127.0.0.1` only |
+ | T28 | R | No record of logins, failed logins or admin changes | — | `eventsEnabled: false`, `adminEventsEnabled: false` |
+ | T29 | E | Stolen refresh token stays usable for the SSO session (idle 30 min, max 10 h) | Tokens live only in the Gateway session; access token 5 min | Refresh rotation off (documented gap) |
+ | T43 | S | Seeded users with a committed password: `adminuser`/`test` (`admin` realm role) and `testuser`/`test` are imported with the realm. Anyone who has read the repo logs in as admin through the normal Gateway login and can change or delete the catalog; with T26 also straight at the token endpoint | Dev-only fixtures by decision (ADR-0006). From the LAN: Gateway redirect URI and issuer are `localhost`; test client needs its secret; `admin-cli` tokens lack the services' audience | The users exist wherever the realm is imported; ports published on all interfaces (TB7) |
+diff --git a/docs/threat-model/system.md b/docs/threat-model/system.md
+index e3699a4..c62963a 100644
+--- a/docs/threat-model/system.md
++++ b/docs/threat-model/system.md
+@@ -17,6 +17,27 @@ Elements, data flows, trust boundaries and assets. Index and process: [README.md
+ | E9 | Postgres | Data store | 5432 | `product_schema`, `order_schema`, `user_schema` in one instance. Every service connects as superuser `postgres` |
+ | E10 | Realm export + `docker/.env` | Data store (files) | — | `secure-shop-realm.json` (committed, secrets as `${...}`), `.env` (gitignored, real client secrets) |
+ | E11 | Operator | External entity | — | You: starts the stack, uses the Keycloak admin console, Postgres, Postman |
++| E12 | Service containers | Process (runtime) | — | **Planned, step 3.** One container per service, each running E2, E4, E5 or E6 |
++| E13 | CI and image build | Process | — | GitHub Actions: tests today; image builds and scans in step 3. Runs third-party actions and base images |
++
++## Planned for step 3: containers
++
++Not built yet. This document describes today's setup until `containerize-services` merges and updates it.
++
++| | Today | After `containerize-services` |
++|---|---|---|
++| Services | On the host, all interfaces | In containers, not published |
++| Gateway | `8090`, all interfaces | `127.0.0.1:8080` |
++| Keycloak | `8081`, all interfaces | `127.0.0.1:9090`, as `keycloak.localhost` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)) |
++| Order / Product / User | `8080` / `8082` / `8083` | `8081` / `8082` / `8083`, internal only |
++| Postgres | `5432`, all interfaces | Internal only |
++
++Two networks:
++
++- **`app`:** Gateway, Order, Product, User, Keycloak
++- **`data`:** Order, Product, User, Postgres. The Gateway and Keycloak are not on it, so they can't reach Postgres
++
++A separate debug compose file publishes the internal ports on `127.0.0.1` and turns dev login on. It is for Postman, IDE runs and the full-stack check.
+ 
+ ## Data flow diagram
+ 
+@@ -83,6 +104,7 @@ Dashed arrows are flows the design doesn't intend but the current setup allows (
+ | F10 | Realm export + `.env` → Keycloak | Clients, roles, scopes, client secrets | File access on the host | TB8 |
+ | F11 | Anyone on the network → service ports | Any API call, skipping the Gateway | Same token checks as F5 (services don't trust the Gateway) | TB7 |
+ | F12 | Operator (or anyone on the network) → Keycloak admin console, Postgres | Realm administration; direct SQL | `admin`/`admin`; `postgres`/`postgres` | TB7 |
++| F13 | GitHub, Docker Hub, quay.io, Maven Central → CI and image build | Actions, base images, libraries | Nothing of ours: trust in the publisher, TLS and the name or version we ask for | TB10 |
+ 
+ ## Trust boundaries
+ 
+@@ -96,6 +118,8 @@ Dashed arrows are flows the design doesn't intend but the current setup allows (
+ | TB6 | User Service ↔ Keycloak Admin API | F7 | Client secret; service-account roles limited to user management |
+ | TB7 | Network ↔ host ports | F11, F12 | Services: their own token checks. Postgres and Keycloak admin: well-known default passwords. Docker publishes `5432` and `8081` on all interfaces, and Spring Boot binds the services to all interfaces, so the local network can reach them |
+ | TB8 | Repository / host files ↔ runtime | F10 | `.env` gitignored; the realm export holds `${...}` placeholders only |
++| TB9 | `app` network ↔ `data` network | F9 | **Planned, step 3.** Only the three services are on both networks |
++| TB10 | Third-party code ↔ our build | F13 | Library versions are fixed in each `pom.xml`. Actions are named by tag. The workflow token is read-only |
+ 
+ ## Assets
+ 
