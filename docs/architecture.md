@@ -175,7 +175,7 @@ sequenceDiagram
 |---|---|---|
 | No session | Gateway | `401` (never a redirect, so API clients can react) |
 | Write without a matching CSRF token | Gateway | `403`, nothing is forwarded |
-| Refresh token expired or revoked | Gateway | `401`, log in again |
+| Refresh token expired or revoked | Gateway | `401`, log in again. Today `500` ([BUG-001](../.review/issues/BUG-001-gateway-500-when-refresh-fails.md)) |
 | Path the Gateway doesn't know | Gateway | `401` without a session, `403` with one (deny by default) |
 | Token missing the service's audience | Service | `401` |
 | Missing scope or role | Service | `403` |
