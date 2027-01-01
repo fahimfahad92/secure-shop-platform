@@ -40,8 +40,8 @@
 
 2. **ArchUnit integration** (stops new unscoped methods; narrowing only removes inherited ones)
 
-   - Dependency in order-service and user-service `pom.xml`: `com.tngtech.archunit:archunit-junit5`, `test` scope. Pin the latest version when adding it
-   - `OwnershipArchitectureTest` per service (`@AnalyzeClasses(packages = "com.fahim.orderservice")`, `@ArchTest` rules), runs in `mvn verify` with the other tests, so CI fails the build
+   - Dependency in order-service and user-service `pom.xml`: `com.tngtech.archunit:archunit`, `test` scope, already there since `tx-99` part 1. Use the core `com.tngtech.archunit:archunit` library from a plain `@Test`, as `TransactionalBanTest` does, not `archunit-junit5`. On Surefire 3.5.3 (managed by Boot 3.5.5) `@ArchTest` rules report `Tests run: 0` and pass on a violation (found in `tx-99`, 2027-01-01)
+   - `OwnershipArchitectureTest` per service (plain `@Test` methods), runs in `mvn verify` with the other tests, so CI fails the build
    - Rule 1, allowlist: every method declared on `OrderRepository` except `save` and `delete` has a `String` parameter named `userSub` (needs `-parameters`, on by default with `spring-boot-starter-parent`; otherwise match by a `@Param("userSub")` or a naming convention). User Service: every method on `ProfileRepository` except `save`/`delete` takes the `sub` as its first `String` parameter
    - Rule 2: owner-scoped repositories (`OrderRepository`, `ProfileRepository`) must not be assignable to `CrudRepository` / `JpaRepository`, so nobody widens them back
    - Rule 3: only classes in `..service..` may depend on `..repository..` (controllers can't bypass the scoped service methods)

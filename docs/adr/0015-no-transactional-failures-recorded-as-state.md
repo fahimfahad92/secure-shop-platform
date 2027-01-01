@@ -137,9 +137,10 @@ Our services don't use `@Transactional`. Each repository call commits on its own
   - **Prices:** `OrderSchemaTest.insert_zeroOrNegativePrice_violatesCheck`.
   - **Timestamps from the `Clock`:** `OrderServiceTest.create_stampsTimestampsFromTheClock`, `OrderStatusTransitionsTest.statusChangedAt_isSetOnCreateAndOnEachTransition`.
 - `REJECTED` is system-owned and terminal (0016): `OrderStatusTransitionsTest.rejectedOrder_putConfirmCancel_eachReturn409`; `OrderSchemaTest.insert_rejectedWithReason_isAllowed`, `insert_unknownStatus_violatesCheck`.
+- **No new `@Transactional`** (`tx-99` part 1, step 2): `TransactionalBanTest.onlyListedMethodsAreTransactional` in Order, Product and User Service. It compares every annotated class and method outside `..repository..` with an exact list of the ten methods that still carry the annotation, so a new one fails and so does a stale entry. It covers Spring's and `jakarta`'s annotation, but not programmatic transactions (`TransactionTemplate`), of which there are none. `TransactionalBanTest.productionClassesAreScanned` guards against an empty scan.
 - Planned:
   - the remaining per-method tasks of finding #30, each removing one annotation (Profile `delete` with `DELETE_PENDING` / `DELETE_FAILED` tests)
-  - `tx-99-archunit-no-transactional`: an ArchUnit rule per service, no class or method in `..service..` or `..controller..` annotated with `@Transactional`. Part 1, a freeze list, lands in step 2.
+  - `tx-99-archunit-no-transactional` part 2, step 7: the list is empty and the test is the plain ban.
 
 ## Migration path
 
@@ -151,7 +152,7 @@ Our services don't use `@Transactional`. Each repository call commits on its own
      - `getAll`, `getById`, `delete`: open.
    - **Product:** `create`, `getAll`, `getById`, `update`, `delete`.
    - **Profile:** `register`, `getBySub`, `update`, and `delete` (with #1: `DELETE_PENDING` / `DELETE_FAILED`).
-3. `tx-99`: the ArchUnit rule. Part 1 (freeze list, no new `@Transactional`) in step 2; part 2 (plain ban) in step 7 after the last method task. Then finding #30 is closed.
+3. `tx-99`: the ArchUnit rule. Part 1 (freeze list, no new `@Transactional`) in step 2: done. Part 2 (plain ban) in step 7 after the last method task. Then finding #30 is closed.
 
 Reversal: put the annotations back. The status columns stay useful either way. No data step is needed for orders, because every row is priced.
 

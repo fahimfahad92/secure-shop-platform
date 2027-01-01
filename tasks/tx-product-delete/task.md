@@ -16,6 +16,8 @@
 
 `delete` (`backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java:50`) runs in the class-level transaction and hard-deletes the row. Remove the transaction; decide whether a product delete becomes a status (soft delete), which ADR-0008 lists as the cause of dangling `orders.product_id`.
 
+Added 2027-01-01 (`tx-99` part 1): in the same commit, delete `ProductService.delete(Long)` from `STILL_TRANSACTIONAL` in `product-service`'s `TransactionalBanTest`. The test fails until the line is gone.
+
 ## Stage log
 
 | Stage | Date | Status | Note |

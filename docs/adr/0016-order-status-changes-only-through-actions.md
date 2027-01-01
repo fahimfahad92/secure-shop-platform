@@ -108,6 +108,7 @@ A client can't set an order's status. It asks to confirm or cancel, and each act
 - `OrderServiceTest`: `update_*`, `confirm_*`, `cancel_*` (the stock check, the creation price kept, the cutoff passed, idempotency, 0-row re-reads, `update_productGone_rejectsAndThrows`, `confirm_productGone_rejectsAndThrows`, `confirm_cancelledDuringProductCall_throwsConflict`).
 - `OrderControllerSecurityTest`: `confirm_noToken_returns401`, `cancel_noToken_returns401`, `confirm_readScopeOnly_returns403`, `cancel_readScopeOnly_returns403`, `confirm_userRoleButNoScope_returns403`, `cancel_writeScopeButNoUserRole_returns403`.
 - `OrderSchemaTest`: `insert_rejectedWithReason_isAllowed`, `insert_unknownStatus_violatesCheck`.
+- `OrderStatusWriteTest.noProductionCodeCallsSetStatus`: no production class outside `..repository..` uses `Order.setStatus`. It stays until the setter is removed (finding #35, step 6a).
 
 ## Migration path
 

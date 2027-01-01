@@ -32,6 +32,10 @@
              Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
              (finding #32). -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <!-- Core ArchUnit, called from plain JUnit @Test methods. Not archunit-junit5: Surefire 3.5.3
+             (managed by Boot 3.5.5) reports "Tests run: 0" for @ArchTest rules and passes the build
+             on a violation. -->
+        <archunit.version>1.5.1</archunit.version>
     </properties>
     <dependencies>
         <dependency>
@@ -102,6 +106,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

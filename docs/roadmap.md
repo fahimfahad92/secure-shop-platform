@@ -10,7 +10,7 @@ Strictly sequential: each step is merged before the next starts. `#01`–`#05` a
 |---|---|---|---|
 | 0 | #01 v1 | Done 2026-10-04 | Gateway (BFF), Order, Product and User Service, Keycloak realm as code |
 | 1 | #05 threat model | Done 2026-11-08 (PR #7) | Living threat model, ADR-0001 to 0014 |
-| 2 | Review findings that later steps build on | In progress since 2026-11-14 | Done: findings #18 and #19 (fail-closed security rules). Left: a freeze rule against new `@Transactional` (`tx-99` part 1), closing PR (ADR-0015 and ADR-0016 move to `Accepted`) |
+| 2 | Review findings that later steps build on | In progress since 2026-11-14 | Done: findings #18 and #19 (fail-closed security rules), a freeze rule against new `@Transactional` (`tx-99` part 1). Left: closing PR (ADR-0015 and ADR-0016 move to `Accepted`) |
 | 3 | #04 DevSecOps pipeline | Planned | All services in containers, only the Gateway port published, scanners in CI, first security code review. Finds only, doesn't fix |
 | 4 | #02 container and app hardening | Planned | Security tests first, then database roles, realm, secrets, Actuator, headers, and fixes for what step 3 found |
 | 5 | #03 service-to-service security | Planned | Client Credentials on Order → Product, `reserve-stock`, audience pinning |

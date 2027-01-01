@@ -14,7 +14,7 @@
 **Why it matters:** A regression in the guard puts a password endpoint into every Gateway start, not only `dev`.
 
 **Fix direction:**
-- ArchUnit (`archunit-junit5`, test scope; shared with #21), test class in the `devlogin` package because `ConditionalOnDevLogin` is package-private: every `@Component`/`@RestController` in `..devlogin..` is annotated with `ConditionalOnDevLogin`; no class outside `..devlogin..` depends on `KeycloakPasswordGrant`. `SecurityConfig`'s `ObjectProvider<DevLoginLogoutHandler>` is the one allowed outside dependency
+- ArchUnit (core `archunit`, test scope; the Gateway has no ArchUnit dependency yet). Use the core `com.tngtech.archunit:archunit` library from a plain `@Test`, as `TransactionalBanTest` does, not `archunit-junit5`. On Surefire 3.5.3 (managed by Boot 3.5.5) `@ArchTest` rules report `Tests run: 0` and pass on a violation (found in `tx-99`, 2027-01-01). Test class in the `devlogin` package because `ConditionalOnDevLogin` is package-private: every `@Component`/`@RestController` in `..devlogin..` is annotated with `ConditionalOnDevLogin`; no class outside `..devlogin..` depends on `KeycloakPasswordGrant`. `SecurityConfig`'s `ObjectProvider<DevLoginLogoutHandler>` is the one allowed outside dependency
 - `ApplicationContextRunner` test: `secure-shop.dev-login.enabled=true` without the `keycloak-test` registration fails with the "Run with the dev profile" message
 - Optional: move `application-dev.properties` out of `src/main/resources` (load it with `spring.config.additional-location` locally), so the deployed jar can't activate dev login by profile name
 

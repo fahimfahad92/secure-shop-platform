@@ -131,6 +131,18 @@ cd backend/<service> && ./mvnw verify
 
 How each service's tests work is in its own doc under [services/](services/).
 
+### Architecture tests
+
+These fail the build when code breaks a design rule. They need no Docker and no Spring context.
+
+| Test | Service | Rule |
+|---|---|---|
+| `TransactionalBanTest` | Order, Product, User | No `@Transactional` outside the repositories ([ADR-0015](adr/0015-no-transactional-failures-recorded-as-state.md)) |
+| `OrderStatusWriteTest` | Order | No production code uses `Order.setStatus` ([ADR-0016](adr/0016-order-status-changes-only-through-actions.md)) |
+
+- **The list only shrinks.** `STILL_TRANSACTIONAL` in `TransactionalBanTest` names the methods that still carry the annotation. Don't add to it. When you remove an annotation, delete its line.
+- **Write ArchUnit rules as plain JUnit `@Test` methods** with the core `archunit` library, not `@ArchTest` from `archunit-junit5`. Surefire 3.5.3, which Spring Boot 3.5.5 manages, reports `Tests run: 0` for `@ArchTest` rules and passes the build on a violation.
+
 ## Formatting
 
 All four services use `google-java-format` (AOSP style, 4-space indent) through `spotless-maven-plugin`. CI fails on unformatted code.

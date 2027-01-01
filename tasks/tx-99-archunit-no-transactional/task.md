@@ -4,12 +4,12 @@
 |---|---|
 | Reference | secure-shop finding #30 (last part of the breakdown) |
 | Source | `secure-shop-platform/.review/best-practice-findings/README.md` → #30 |
-| Target repo | `D:/Rnd Projects/secure-shop-platform` |
-| Target branch | `review-findings` |
+| Target repo | secure-shop-platform |
+| Target branch | `test/archunit-no-transactional` (new, from `main`) |
 | Where | see Task |
-| Depends on | every tx-* method task |
+| Depends on | Part 1: `tx-order-create` (done). Part 2: every tx-* method task |
 | Related | Depends on every tx-* method task; #21, #23 (ArchUnit setup) |
-| Stage | not started |
+| Stage | part 1 closed; part 2 not started (step 7) |
 | Created | 2026-11-08 |
 
 ## Task
@@ -27,3 +27,7 @@ Added 2026-11-28 (finding #35, from the PR #12 code review): also an ArchUnit ru
 | Stage | Date | Status | Note |
 |---|---|---|---|
 | — | 2026-11-08 | created | Part of the #30 breakdown, one task per method. Start with `/task-workflow tx-99-archunit-no-transactional` |
+| analysis (part 1) | 2027-01-01 | approved 2027-01-01 | `analysis.md`: `@ArchTest` rules pass silently on Surefire 3.5.3, so use core `archunit` from a plain `@Test` with an exact list |
+| plan (part 1) | 2027-01-01 | approved 2027-01-01 | `plan.md`: 3 poms, 4 test classes, no production code; 4 commits, one PR |
+| patch (part 1) | 2027-01-01 | approved 2027-01-01 | `patch.md`: diff approved and applied; 109 + 36 + 37 tests green; `f5b3082`, `d41189b`, `03ae2dd` |
+| close (part 1) | 2027-01-01 | approved 2027-01-01 | `close.md`: docs updated; #30 and #35 stay open |
