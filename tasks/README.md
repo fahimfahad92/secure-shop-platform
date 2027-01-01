@@ -47,3 +47,13 @@ Each stage ends at a gate: Claude stops, and the next stage starts only after ap
 | [tx-profile-delete](tx-profile-delete/task.md) | #30: ProfileService.delete, DELETE_PENDING / DELETE_FAILED status | secure-shop finding #30 + #1 | secure-shop-platform | not started | 2026-11-08 | |
 | [tx-99-archunit-no-transactional](tx-99-archunit-no-transactional/task.md) | #30 last part: ArchUnit rule banning @Transactional | secure-shop finding #30 (last part of the breakdown) | secure-shop-platform | part 1 closed, part 2 in step 7 | 2026-11-08 | |
 | [fail-closed-security-rules](completed/fail-closed-security-rules/task.md) | #18 + #19: deny unlisted endpoints, no wildcard on permissive rules | secure-shop findings #18 + #19 | secure-shop-platform | done | 2026-12-26 | 2026-12-30 |
+| [container-design](container-design/task.md) | Design for containers: threat model, ADR rechecks, Keycloak hostname, image build | step 3 (#04), 1/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [port-renumber](port-renumber/task.md) | New ports: Keycloak 9090, Gateway 8080, Order 8081 | step 3 (#04), 2/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [containerize-services](containerize-services/task.md) | Four Dockerfiles and the full compose stack, only Gateway and login published | step 3 (#04), 3/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [secret-scanning](secret-scanning/task.md) | Gate policy, Gitleaks and TruffleHog in CI, pre-commit hook | step 3 (#04), 4/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [sast](sast/task.md) | Semgrep and SpotBugs with FindSecBugs | step 3 (#04), 5/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [dependency-scan](dependency-scan/task.md) | OWASP Dependency-Check and Dependabot | step 3 (#04), 6/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [image-scan](image-scan/task.md) | Trivy on the four images | step 3 (#04), 7/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [adr-threat-lint](adr-threat-lint/task.md) | CI check for the ADR log and the threat model | step 3 (#04), 8/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [security-code-review](security-code-review/task.md) | First security code review of all four services | step 3 (#04), 9/10 | secure-shop-platform | not started | 2027-01-01 | |
+| [step-3-close](step-3-close/task.md) | Baseline of all findings, docs, closing PR | step 3 (#04), 10/10 | secure-shop-platform | not started | 2027-01-01 | |

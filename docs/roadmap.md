@@ -11,7 +11,7 @@ Strictly sequential: each step is merged before the next starts. `#01`–`#05` a
 | 0 | #01 v1 | Done 2026-10-04 | Gateway (BFF), Order, Product and User Service, Keycloak realm as code |
 | 1 | #05 threat model | Done 2026-11-08 (PR #7) | Living threat model, ADR-0001 to 0014 |
 | 2 | Review findings that later steps build on | Done 2027-01-01 (PR #23) | Findings #2, #4, #18, #19, #22, #29, #31; a freeze rule against new `@Transactional` (`tx-99` part 1); [full-stack check](../e2e/README.md); ADR-0015 and ADR-0016 |
-| 3 | #04 DevSecOps pipeline | Planned | All services in containers, only the Gateway port published, scanners in CI, first security code review. Finds only, doesn't fix |
+| 3 | #04 DevSecOps pipeline | In progress | All services in containers, only the Gateway port published, scanners in CI, first security code review. Finds only, doesn't fix |
 | 4 | #02 container and app hardening | Planned | Security tests first, then database roles, realm, secrets, Actuator, headers, and fixes for what step 3 found |
 | 5 | #03 service-to-service security | Planned | Client Credentials on Order → Product, `reserve-stock`, audience pinning |
 | 6a | API contract | Planned | Findings #3, #7, #8, #33, #34, #35, #36: pagination, `ProblemDetail`, optimistic locking, correlation ID, idempotency key. Before any UI code |
