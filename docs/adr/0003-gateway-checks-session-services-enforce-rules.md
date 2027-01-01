@@ -143,3 +143,5 @@ Review date: 2027-10-24.
 | 2 | 2026-11-01 | architecture-kata-reviewer | 8/10 | ACCEPT PENDING DEFENSE |
 | 2 (defense) | 2026-11-01 | architecture-kata-reviewer | 8/10 | Defense: passed 2026-11-01; required changes 1–5 open |
 | 3 | 2026-11-01 | architecture-kata-reviewer | 8.5/10 | ACCEPT (same-session re-review; required changes 1–5 done). Order fail-closed claim corrected after the review, Order hardening scheduled for step 2 (#18) |
+
+**Updated after acceptance (2026-12-30, PR #20):** the decision is unchanged. The text was edited in place to record the hardening this ADR had already scheduled (fail-closed defaults and exact matchers, findings #18 and #19), to list the confirm and cancel endpoints, and to move the remaining tests to step 4. The edit was not re-graded.
