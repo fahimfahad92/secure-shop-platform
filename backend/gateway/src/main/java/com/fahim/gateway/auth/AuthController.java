@@ -17,7 +17,7 @@ class AuthController {
 
     /**
      * Landing page after logout: Keycloak's post-logout redirect URI for the Gateway client is
-     * {@code http://localhost:8090/}.
+     * {@code http://localhost:8080/}.
      */
     @GetMapping("/")
     Map<String, String> home() {

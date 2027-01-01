@@ -786,8 +786,8 @@
       "clientId": "secure-shop-gateway",
       "name": "API Gateway (BFF)",
       "description": "",
-      "rootUrl": "http://localhost:8090",
-      "adminUrl": "http://localhost:8090",
+      "rootUrl": "http://localhost:8080",
+      "adminUrl": "http://localhost:8080",
       "baseUrl": "",
       "surrogateAuthRequired": false,
       "enabled": true,
@@ -795,10 +795,10 @@
       "clientAuthenticatorType": "client-secret",
       "secret": "${KEYCLOAK_GATEWAY_CLIENT_SECRET}",
       "redirectUris": [
-        "http://localhost:8090/login/oauth2/code/keycloak"
+        "http://localhost:8080/login/oauth2/code/keycloak"
       ],
       "webOrigins": [
-        "http://localhost:8090"
+        "http://localhost:8080"
       ],
       "notBefore": 0,
       "bearerOnly": false,
@@ -816,7 +816,7 @@
         "client.secret.creation.time": "1791018178",
         "backchannel.logout.session.required": "true",
         "standard.token.exchange.enabled": "false",
-        "post.logout.redirect.uris": "http://localhost:8090/",
+        "post.logout.redirect.uris": "http://localhost:8080/",
         "oauth2.device.authorization.grant.enabled": "false",
         "pkce.code.challenge.method": "S256",
         "backchannel.logout.revoke.offline.tokens": "false",

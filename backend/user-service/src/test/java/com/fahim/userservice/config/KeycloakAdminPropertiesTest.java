@@ -27,7 +27,7 @@ class KeycloakAdminPropertiesTest {
 
     private static KeycloakAdminProperties properties(String secret) {
         return new KeycloakAdminProperties(
-                "http://localhost:8081",
+                "http://keycloak.localhost:9090",
                 "secure-shop",
                 "user-service-admin-client",
                 secret,
