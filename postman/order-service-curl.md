@@ -1,9 +1,8 @@
 # order-service — curl requests
 
 Paste any of these into Postman via **Import → Raw text** to auto-generate a request, or run
-directly. Assumes Postgres + Keycloak are up (`docker compose -f docker/docker-compose.yml up -d`),
-Product Service is running on `localhost:8082`, and Order Service is running on `localhost:8081`
-(`./mvnw spring-boot:run` in each service folder).
+directly. Needs the stack with the debug file: `docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d --wait`.
+It opens Order Service on `localhost:8081` and Product Service on `localhost:8082`.
 
 Every `/orders` endpoint needs a bearer token with the `user` realm role plus a scope: `orders:read`
 for `GET`, `orders:write` for the rest. The token must also list `order-service` in `aud`. Missing

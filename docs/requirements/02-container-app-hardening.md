@@ -39,9 +39,10 @@ Write these before any hardening change, so they catch what the hardening breaks
 ### Phase 1 — Dockerfile Hardening
 
 For each of the four services:
-- Multi-stage build: JDK in a builder stage, JRE-only (Liberica slim/musl or distroless) in the runtime stage
+- Multi-stage build: JDK in a builder stage (done in step 3), JRE-only in the runtime stage. Compare Temurin Alpine, Liberica slim and distroless on size, scan findings and the full-stack check, which has to pass because of the Keycloak name ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)). CI tests on the same Java vendor
+- Record the image size before and after (step 3: 549 to 590 MB). Split the jar into layers, so a code change replaces only a small part
 - Non-root user (`appuser:appgroup`, UID/GID 1001) — never run as root
-- `HEALTHCHECK` against `/actuator/health` (or orchestrator probes if the base image has no shell)
+- `HEALTHCHECK` against `/actuator/health` (or orchestrator probes if the base image has no shell). Step 3's health checks use `curl`, which a small image may not have
 - JVM flags baked into `ENTRYPOINT`: `-XX:+UseContainerSupport`, `-XX:MaxRAMPercentage=75.0`, `-Djava.security.egd=file:/dev/./urandom`, JNDI/Log4Shell mitigations, TLS renegotiation rejection
 
 ### Phase 2 — Actuator Lockdown

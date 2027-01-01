@@ -1,12 +1,7 @@
 # user-service — curl requests
 
-Assumes Postgres + Keycloak are up (`docker compose -f docker/docker-compose.yml up -d`) and the
-service is running on `localhost:8083`:
-
-```bash
-export KEYCLOAK_ADMIN_CLIENT_SECRET=<user-service-admin-client secret>
-cd backend/user-service && ./mvnw spring-boot:run
-```
+Needs the stack with the debug file: `docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d --wait`.
+It opens User Service on `localhost:8083`.
 
 `POST /users/register` is the only public endpoint — a new user has no token yet. Everything else is
 `/users/me`, resolved from the token's `sub`.

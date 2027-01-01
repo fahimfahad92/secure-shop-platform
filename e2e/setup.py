@@ -15,7 +15,7 @@ ENV_EXAMPLE = stack.ROOT / "docker" / ".env.example"
 
 def run():
     """Prints one line per check. Returns 0 when everything is ready, 2 otherwise."""
-    results = [_python(), _java(), _docker(), _compose(), _keycloak_name(), _ports(), _dev_secrets()]
+    results = [_python(), _docker(), _compose(), _keycloak_name(), _ports(), _dev_secrets()]
     for ok, text in results:
         print(("  ok       " if ok else "  MISSING  ") + text)
     if all(ok for ok, _ in results):
@@ -28,14 +28,6 @@ def run():
 def _python():
     version = ".".join(map(str, sys.version_info[:3]))
     return sys.version_info >= (3, 9), f"Python {version} (needs 3.9 or later)"
-
-
-def _java():
-    output = _output([stack.java(), "-version"])
-    found = re.search(r'version "(\d+)', output or "")
-    if found is None:
-        return False, "JDK 21: java was not found. Install it, or set JAVA_HOME to it"
-    return int(found.group(1)) >= 21, f"Java {found.group(1)} at '{stack.java()}' (needs 21 or later)"
 
 
 def _docker():

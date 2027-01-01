@@ -1,0 +1,6 @@
+# Only what the build needs. Everything else, secrets included, stays out of the image (T47).
+*
+!.mvn/
+!mvnw
+!pom.xml
+!src/

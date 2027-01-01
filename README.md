@@ -30,20 +30,18 @@ flowchart LR
 
 ## Quick start
 
-You need Docker and JDK 21.
+You need Docker and Python 3.9 or later.
 
 ```bash
-cp docker/.env.example docker/.env        # fill in the three client secrets (any random strings)
-docker compose -f docker/docker-compose.yml up -d
-set -a; . docker/.env; set +a
-
-cd backend/product-service && ./mvnw spring-boot:run   # one terminal per service
-cd backend/order-service   && ./mvnw spring-boot:run
-cd backend/user-service    && ./mvnw spring-boot:run
-cd backend/gateway         && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+python3 e2e/run.py setup          # checks the tools, creates docker/.env with random secrets
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d --wait
 ```
 
-Then import the Postman collection in [`postman/`](postman/) and run the **Gateway (BFF)** folder. Log in as `testuser` / `test` or `adminuser` / `test`.
+The debug file opens the service ports and turns on dev login for Postman. Leave it out to run the shop as intended: only the Gateway and Keycloak can be opened.
+
+In the browser: `http://localhost:8080/oauth2/authorization/keycloak`.
+
+Or import the Postman collection in [`postman/`](postman/) and run the **Gateway (BFF)** folder. Log in as `testuser` / `test` or `adminuser` / `test`.
 
 Full details, tests and CI: [development.md](docs/development.md).
 

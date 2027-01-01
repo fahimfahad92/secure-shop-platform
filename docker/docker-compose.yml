@@ -1,3 +1,20 @@
+# The whole shop: docker compose -f docker/docker-compose.yml up -d
+# Only the Gateway (8080) and Keycloak (9090) can be opened, and only from this computer.
+# For Postman, curl or a service in the IDE, add docker-compose.debug.yml.
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 3s
+  retries: 5
+  # While starting: ask every second, failures don't count yet.
+  start_period: 90s
+  start_interval: 1s
+
+# Builds from the current source on every "up", so an old image never runs by accident.
+x-service: &service
+  pull_policy: build
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:16
@@ -7,10 +24,14 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: secure_shop
-    ports:
-      - "5432:5432"
+    networks:
+      - data
     volumes:
       - ./postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *healthcheck
+      # Over TCP: the temporary server of the first start answers on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "secure_shop"]
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.5.2
@@ -26,6 +47,8 @@ services:
       # (ADR-0017). The port is part of it too, so Keycloak listens on 9090 inside as well.
       KC_HTTP_PORT: 9090
       KC_HOSTNAME: http://keycloak.localhost:9090
+      # Readiness on port 9000, used by the health check below. Not published.
+      KC_HEALTH_ENABLED: "true"
       # Substituted into the ${...} placeholders of the realm file at import time.
       # Real values live in docker/.env (gitignored); see docker/.env.example.
       KEYCLOAK_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_GATEWAY_CLIENT_SECRET:?set it in docker/.env}
@@ -34,6 +57,105 @@ services:
     ports:
       # This computer only: the admin console is on the same port.
       - "127.0.0.1:9090:9090"
+    networks:
+      app:
+        aliases:
+          # curl ignores this alias and connects to its own container (ADR-0017). Java follows it.
+          - keycloak.localhost
     volumes:
       - ./keycloak-data:/opt/keycloak/data
       - ./keycloak/secure-shop-realm.json:/opt/keycloak/data/import/secure-shop-realm.json:ro
+    healthcheck:
+      <<: *healthcheck
+      # The image has no curl or wget, only bash.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '200 OK' <&3
+
+  # The services have no health endpoint until step 4, so any HTTP answer counts as up.
+
+  product-service:
+    <<: *service
+    build: ../backend/product-service
+    image: secure-shop-product-service
+    container_name: secure-shop-product-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/secure_shop?currentSchema=product_schema
+    networks:
+      - app
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8082/"]
+
+  order-service:
+    <<: *service
+    build: ../backend/order-service
+    image: secure-shop-order-service
+    container_name: secure-shop-order-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/secure_shop?currentSchema=order_schema
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
+    networks:
+      - app
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8081/"]
+
+  user-service:
+    <<: *service
+    build: ../backend/user-service
+    image: secure-shop-user-service
+    container_name: secure-shop-user-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/secure_shop?currentSchema=user_schema
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in docker/.env}
+    networks:
+      - app
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8083/"]
+
+  gateway:
+    <<: *service
+    build: ../backend/gateway
+    image: secure-shop-gateway
+    container_name: secure-shop-gateway
+    environment:
+      ORDER_SERVICE_BASE_URL: http://order-service:8081
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
+      USER_SERVICE_BASE_URL: http://user-service:8083
+      KEYCLOAK_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_GATEWAY_CLIENT_SECRET:?set it in docker/.env}
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - app
+    depends_on:
+      # Reads Keycloak's discovery document at startup and stops if it can't.
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8080/"]
+
+networks:
+  # Gateway, services, Keycloak.
+  app:
+  # Services and Postgres. The Gateway and Keycloak face the browser, so they can't reach it.
+  data:

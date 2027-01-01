@@ -9,3 +9,4 @@ Bugs found by running the system, one file each. Review findings (`#N`) come fro
 | ID | Severity | Title | Service | Scheduled | Status |
 |---|---|---|---|---|---|
 | [BUG-001](BUG-001-gateway-500-when-refresh-fails.md) | MINOR | Gateway answers `500` instead of `401` when the token refresh fails | gateway | Later, before step 6b | Open |
+| [BUG-002](BUG-002-timestamps-change-after-first-answer.md) | MINOR | An order's timestamps change after the first answer | order | Later, step 6a at the latest | Open |

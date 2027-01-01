@@ -1,4 +1,4 @@
-# Used by e2e/run.py on top of docker/docker-compose.yml. Own containers and no folders from
+# Used by e2e/run.py on top of the files in docker/. Own containers and no folders from
 # docker/, so a run never touches the development database or realm. Paths are relative to docker/.
 services:
   postgres:
@@ -11,3 +11,19 @@ services:
     restart: "no"
     volumes: !override
       - ./keycloak/secure-shop-realm.json:/opt/keycloak/data/import/secure-shop-realm.json:ro
+
+  product-service:
+    container_name: secure-shop-e2e-product-service
+    restart: "no"
+
+  order-service:
+    container_name: secure-shop-e2e-order-service
+    restart: "no"
+
+  user-service:
+    container_name: secure-shop-e2e-user-service
+    restart: "no"
+
+  gateway:
+    container_name: secure-shop-e2e-gateway
+    restart: "no"

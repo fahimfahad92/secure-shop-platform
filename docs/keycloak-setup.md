@@ -38,7 +38,7 @@ The realm file `docker/keycloak/secure-shop-realm.json` is loaded on Keycloak's 
    ```bash
    openssl rand -hex 32
    ```
-3. Start Postgres and Keycloak:
+3. Start the stack:
    ```bash
    docker compose -f docker/docker-compose.yml up -d
    ```

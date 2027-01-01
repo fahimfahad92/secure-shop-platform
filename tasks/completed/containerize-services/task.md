@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | Reference | Step 3, task 3 of 10 |
-| Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
+| Source | [`docs/requirements/04-devsecops-pipeline.md`](../../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
 | Target branch | `feat/containerize-services`, from `main` |
 | Depends on | container-design, port-renumber |
 | Related | #04 Phase 0; T40 (13 High) |
-| Stage | not started |
+| Stage | done |
 | Created | 2027-01-01 |
 
 ## Task
@@ -35,3 +35,8 @@ From the ADR-0018 review (7.5/10, accepted with an override), to handle here:
 | Stage | Date | Status | Note |
 |---|---|---|---|
 | — | 2027-01-01 | created | Part of the step 3 breakdown |
+| analysis | 2027-01-01 | approved | Built and ran the whole stack in a throwaway clone |
+| plan | 2027-01-01 | approved | |
+| patch | 2027-01-01 | approved | Full-stack check 160 passed, BUG-001 known. Found BUG-002. Chrome login works |
+| close | 2027-01-01 | approved | Merge approved by Fahim |
+| drill | | optional | Not run yet |

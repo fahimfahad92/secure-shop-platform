@@ -6,7 +6,7 @@
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
 | Target branch | `docs/step-3-close`, from `main` |
-| Depends on | security-code-review |
+| Depends on | security-code-review, full-stack-check-in-ci |
 | Related | #04 Definition of Done |
 | Stage | not started |
 | Created | 2027-01-01 |
