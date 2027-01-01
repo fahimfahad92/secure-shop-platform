@@ -133,7 +133,7 @@ How each service's tests work is in its own doc under [services/](services/).
 
 ### Full-stack check
 
-`python3 e2e/run.py` starts everything with real Keycloak and Postgres, runs the whole flow and stops again. It uses its own containers and data. Run it after a change to security rules, the Gateway, the realm or a call between services. Details: [e2e/README.md](../e2e/README.md).
+`python3 e2e/run.py` starts everything with real Keycloak and Postgres, runs the whole flow and stops again. It uses its own containers and data. Run it after a change to security rules, the Gateway, the realm, a call between services, or the Java version or base image ([ADR-0017](adr/0017-one-keycloak-address-for-browser-and-containers.md)). Details: [e2e/README.md](../e2e/README.md).
 
 ### Architecture tests
 
