@@ -79,7 +79,7 @@ On every route marked "Token sent" above, `tokenRelay()`:
 2. If the access token has expired, or expires within 60 seconds, uses the refresh token to get new ones from Keycloak and saves them in the session.
 3. Adds `Authorization: Bearer <access token>` to the forwarded request.
 
-If the refresh fails (refresh token expired, Keycloak session ended), the route answers `401`. The user has to log in again.
+If the refresh fails (refresh token expired, Keycloak session ended), the route should answer `401`, so the user logs in again. Today it answers `500` ([BUG-001](../../.review/issues/BUG-001-gateway-500-when-refresh-fails.md)).
 
 `authorizedClientManager` in `SecurityConfig` is what does the refresh. Neither Boot nor the Gateway defines one, so without it there would be no refresh.
 

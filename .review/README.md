@@ -6,6 +6,7 @@ Review records, tracked in git so they move between devices. Decisions themselve
 |---|---|---|
 | [`best-practice-findings/`](best-practice-findings/README.md) | Best-practice and tech-debt findings (`#1`, `#2`, …), one file each, from `/best-practices-review`. Fixed ones in `done/` | [README](best-practice-findings/README.md) |
 | [`security-findings/`](security-findings/README.md) | Security findings (`SEC-001`, …), one file each, from `/spring-api-security-review`. Each one links a threat ID. Fixed ones in `done/` | [README](security-findings/README.md) |
+| [`issues/`](issues/README.md) | Bugs found by running the system (`BUG-001`, …), one file each. Fixed ones in `done/` | [README](issues/README.md) |
 | [`adr/`](adr/) | ADR grading reports from `/architecture-kata-reviewer adr` | file names below |
 
 **ADR review file names:**
