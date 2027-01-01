@@ -6,6 +6,6 @@ docker/.env
 # Interview drill notes: kept local, backed up in the private Interview-Preparation repo (drills/)
 tasks/**/drill.md
 
-# Full-stack check: logs, secrets and process ids of the current run
+# Full-stack check: logs and secrets of the current run
 e2e/.run/
 __pycache__/

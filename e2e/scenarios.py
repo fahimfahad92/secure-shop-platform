@@ -65,7 +65,9 @@ def new_product(browser, price=10.00, stock=5):
 
 
 def new_order(browser, product, quantity=2):
-    return _must(browser.post("/orders", {"productId": product, "quantity": quantity}), 201).json
+    order = _must(browser.post("/orders", {"productId": product, "quantity": quantity}), 201).json
+    # Read it back: the first answer has more precise timestamps than the stored order (BUG-002).
+    return _must(browser.get(f"/orders/{order['id']}"), 200).json
 
 
 def user_token(username="testuser", password="test"):
@@ -81,6 +83,29 @@ def _must(reply, status):
 
 
 # --- scenarios -----------------------------------------------------------------------------------
+
+
+def closed_ports(check):
+    """Only the Gateway and Keycloak can be opened, only from this computer, and dev login is off (T40)"""
+    expected = {("127.0.0.1", 8080), ("127.0.0.1", 9090)}
+    check.equal(stack.published_ports(), expected, "published: 8080 and 9090, on 127.0.0.1")
+    for port, name in stack.PORTS.items():
+        is_open = port in (8080, 9090)
+        check.equal(stack.port_open(port), is_open, f"{name} on this computer: {'open' if is_open else 'closed'}")
+    address = stack.network_address()
+    if address is None:
+        print("  --    not on a network, so the network address was not tried")
+    else:
+        reachable = [name for port, name in stack.PORTS.items() if stack.port_open(port, address)]
+        check.equal(reachable, [], "nothing answers on the network address")
+
+    postgres = stack.address_of("postgres")
+    check.that(stack.can_connect("order-service", postgres, 5432), "Order Service reaches Postgres")
+    check.that(stack.can_connect("gateway", "order-service", 8081), "the Gateway reaches Order Service")
+    for service in ("gateway", "keycloak"):
+        check.that(not stack.can_connect(service, postgres, 5432), f"{service} can't reach Postgres")
+
+    check.status(Browser().dev_login("testuser", "test"), 404, "dev login")
 
 
 def public_access(check):
@@ -308,15 +333,14 @@ def product_outage(check):
     product = new_product(admin())
     order = new_order(shopper, product)
     path = f"/orders/{order['id']}"
-    state = stack.load_state()
-    stack.stop_service(state, "product-service")
+    stack.stop_service("product-service")
     try:
         check.status(shopper.post("/orders", {"productId": product, "quantity": 1}), 503, "place an order")
         check.status(shopper.post(path + "/confirm"), 503, "confirm an order")
         check.equal(shopper.get("/orders").json, [order], "the list shows only the old order, still PENDING")
         check.status(shopper.post(path + "/cancel"), 200, "cancel needs no Product Service")
     finally:
-        stack.start_service(state, "product-service")
+        stack.start_service("product-service")
     check.status(shopper.post("/orders", {"productId": product, "quantity": 1}), 201, "place an order once it is back")
 
 
@@ -324,7 +348,7 @@ def logs(check):
     """The logs of this run show no leaked connection, token or password (always runs last)"""
     secrets = list(stack.load_state()["secrets"].values())
     for name in stack.SERVICES:
-        text = stack.log_file(name).read_text(encoding="utf-8", errors="replace")
+        text = stack.log_of(name)
         check.that("Started " in text, f"{name}: the log was read")
         check.that("Connection leak detection triggered" not in text, f"{name}: no connection held over 2 s")
         check.that("eyJ" not in text, f"{name}: no token in the log")
@@ -332,9 +356,14 @@ def logs(check):
         check.that("ORPHANED KEYCLOAK USER" not in text, f"{name}: no orphaned Keycloak user")
 
 
-ALL = [
-    public_access,
+# In the setup people start: internal ports closed, no dev login.
+IN_DEFAULT = [
+    closed_ports,
     browser_login,
+]
+# With docker-compose.debug.yml on top: dev login, and services called directly.
+IN_DEBUG = [
+    public_access,
     dev_login,
     registration,
     catalog_admin,
@@ -346,6 +375,7 @@ ALL = [
     product_outage,
     logs,
 ]
+ALL = IN_DEFAULT + IN_DEBUG
 
 
 def run(names):
@@ -356,6 +386,7 @@ def run(names):
     stack.load_state()
     check = Checks()
     for scenario in [s for s in ALL if not names or s.__name__ in names]:
+        stack.use(stack.DEFAULT if scenario in IN_DEFAULT else stack.DEBUG)
         print(f"\n{scenario.__name__}: {scenario.__doc__}", flush=True)
         before = check.passed + len(check.failures) + len(check.known)
         try:

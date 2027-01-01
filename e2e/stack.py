@@ -2,20 +2,17 @@
 
 import json
 import os
+import re
 import secrets
 import shutil
-import signal
 import socket
 import subprocess
-import time
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUN_DIR = ROOT / "e2e" / ".run"
 STATE_FILE = RUN_DIR / "state.json"
+PROJECT = "secure-shop-e2e"
 WINDOWS = os.name == "nt"
 
 # One name for browser, services and containers (ADR-0017). It is part of every token.
@@ -27,14 +24,10 @@ ORDER = "http://localhost:8081"
 PRODUCT = "http://localhost:8082"
 USER = "http://localhost:8083"
 
-# Service name -> (URL that answers once it is up, the status it answers with).
-SERVICES = {
-    "product-service": (PRODUCT + "/products", 200),
-    "order-service": (ORDER + "/orders", 401),
-    "user-service": (USER + "/users/me", 401),
-    "gateway": (GATEWAY + "/", 200),
-}
+SERVICES = ("product-service", "order-service", "user-service", "gateway")
 PORTS = {5432: "Postgres", 8080: "Gateway", 8081: "Order", 8082: "Product", 8083: "User", 9090: "Keycloak"}
+# What people start, and the same with the internal ports open and dev login on.
+DEFAULT, DEBUG = "default", "debug"
 KEYCLOAK_NAME_HELP = (
     f"{KEYCLOAK_HOST} does not lead to this computer. Add this line to the hosts file"
     f" (/etc/hosts, on Windows C:\\Windows\\System32\\drivers\\etc\\hosts): 127.0.0.1 {KEYCLOAK_HOST}"
@@ -50,23 +43,14 @@ class StackError(Exception):
     """The stack could not be started or used; the message says what to do."""
 
 
-def log_file(service):
-    return RUN_DIR / (service + ".log")
-
-
 def load_state():
     if not STATE_FILE.exists():
         raise StackError("The stack is not running. Start it with: python3 e2e/run.py up")
     return json.loads(STATE_FILE.read_text())
 
 
-def save_state(state):
-    STATE_FILE.write_text(json.dumps(state, indent=2))
-    if not WINDOWS:
-        STATE_FILE.chmod(0o600)
-
-
 def up():
+    """Builds the images and starts the default stack."""
     if STATE_FILE.exists():
         raise StackError("A run is already up (or was not cleaned up). Stop it with: python3 e2e/run.py down")
     if shutil.which("docker") is None or _quiet(["docker", "info"]) != 0:
@@ -80,22 +64,26 @@ def up():
     RUN_DIR.mkdir(exist_ok=True)
     for old in RUN_DIR.glob("*.log"):
         old.unlink()
-    state = {"secrets": {name: secrets.token_hex(32) for name in SECRET_NAMES}, "pids": {}}
-    save_state(state)
+    state = {"secrets": {name: secrets.token_hex(32) for name in SECRET_NAMES}, "setup": DEFAULT}
+    _save_state(state)
 
-    print("Starting Postgres and Keycloak, building the four services ...", flush=True)
-    with ThreadPoolExecutor() as pool:
-        containers = pool.submit(_start_containers, state)
-        for build in [pool.submit(_build, name) for name in SERVICES]:
-            build.result()
-        containers.result()
-
-    print("Starting the services ...", flush=True)
-    for name in SERVICES:
-        _spawn(state, name)
-    for name in SERVICES:
-        _wait_for_service(state, name)
+    print("Building the four images ...", flush=True)
+    _must(_compose(state, "build", "--quiet"), "Building the images")
+    print("Starting the stack ...", flush=True)
+    _start(state)
     print("Stack is up. Gateway: " + GATEWAY, flush=True)
+
+
+def use(setup):
+    """Switches the running stack to DEFAULT or DEBUG. Data is kept; does nothing if it is there already."""
+    state = load_state()
+    if state["setup"] == setup:
+        return
+    print(f"\nSwitching to the {setup} setup ...", flush=True)
+    _save_logs(state)  # the services get new containers, and their logs go with the old ones
+    state["setup"] = setup
+    _save_state(state)
+    _start(state)
 
 
 def down():
@@ -103,17 +91,78 @@ def down():
         print("Nothing to stop.")
         return
     state = load_state()
-    for name in list(state["pids"]):
-        stop_service(state, name)
-    result = _compose(state, "down", "--volumes", "--timeout", "5")
-    if result.returncode != 0:
-        raise StackError("docker compose down failed:\n" + result.stdout)
+    _save_logs(state)
+    # By name only, so that it also works when a compose file is broken.
+    _must(_run(["docker", "compose", "--project-name", PROJECT, "down", "--volumes", "--timeout", "5"]), "docker compose down")
     STATE_FILE.unlink()
     print("Stack stopped, its data is gone. Logs stay in e2e/.run/", flush=True)
 
 
+def stop_service(name):
+    _must(_compose(load_state(), "stop", "--timeout", "15", name), f"Stopping {name}")
+
+
+def start_service(name):
+    _must(_compose(load_state(), "up", "--detach", "--no-build", "--no-deps", "--wait", name), f"Starting {name}")
+
+
+def log_of(name):
+    """Everything a service logged in this run, including containers that were replaced since."""
+    saved = _log_file(name)
+    return (saved.read_text(encoding="utf-8") if saved.exists() else "") + _live_log(load_state(), name)
+
+
+def published_ports():
+    """(address, port) of every port this stack publishes, as Docker reports it."""
+    ids = _must(_compose(load_state(), "ps", "--quiet"), "docker compose ps").split()
+    bindings = _must(
+        _run(["docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", *ids]), "docker inspect"
+    )
+    return {
+        (host["HostIp"], int(host["HostPort"]))
+        for line in bindings.splitlines()
+        for hosts in json.loads(line).values()
+        for host in hosts or []
+    }
+
+
+def address_of(name):
+    """A container's own address on its network (the first one, if it has two)."""
+    container = _must(_compose(load_state(), "ps", "--quiet", name), "docker compose ps").strip()
+    found = _must(
+        _run(["docker", "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}", container]),
+        "docker inspect",
+    )
+    return found.split()[0]
+
+
+def can_connect(service, host, port):
+    """Whether a container can open a TCP connection to host:port."""
+    if not re.fullmatch(r"[\w.-]+", host):
+        raise ValueError(host)
+    probe = f"timeout 3 bash -c 'exec 3<>/dev/tcp/{host}/{int(port)}'"
+    return _compose(load_state(), "exec", "-T", service, "bash", "-c", probe).returncode == 0
+
+
+def network_address():
+    """This computer's address on the local network, or None when it isn't on one."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # UDP: picks a route, sends nothing
+            address = probe.getsockname()[0]
+        except OSError:
+            return None
+    return None if address.startswith("127.") else address
+
+
+def port_open(port, address="127.0.0.1"):
+    with socket.socket() as probe:
+        probe.settimeout(0.5)
+        return probe.connect_ex((address, port)) == 0
+
+
 def busy_ports():
-    return [f"{port} ({name})" for port, name in PORTS.items() if _port_open(port)]
+    return [f"{port} ({name})" for port, name in PORTS.items() if port_open(port)]
 
 
 def keycloak_name_resolves():
@@ -125,150 +174,62 @@ def keycloak_name_resolves():
     return all(address[4][0] in ("127.0.0.1", "::1") for address in found)
 
 
-def java():
-    home = os.environ.get("JAVA_HOME")
-    return str(Path(home) / "bin" / "java") if home else "java"
-
-
-def start_service(state, name):
-    _spawn(state, name)
-    _wait_for_service(state, name)
-
-
-def stop_service(state, name):
-    pid = state["pids"].pop(name, None)
-    if pid is not None and _is_ours(pid, name):
-        if WINDOWS:
-            _quiet(["taskkill", "/PID", str(pid), "/T", "/F"])
-        else:
-            os.kill(pid, signal.SIGTERM)
-            deadline = time.time() + 15
-            while _is_ours(pid, name) and time.time() < deadline:
-                _reap(pid)
-                time.sleep(0.1)
-            if _is_ours(pid, name):
-                os.kill(pid, signal.SIGKILL)
-    save_state(state)
-
-
-def _start_containers(state):
-    result = _compose(state, "up", "--detach")
+def _start(state):
+    result = _compose(state, "up", "--detach", "--no-build", "--wait", "--wait-timeout", "180")
     if result.returncode != 0:
-        raise StackError("docker compose up failed:\n" + result.stdout)
-    _wait_for(REALM + "/.well-known/openid-configuration", 200, 120, "Keycloak", "docker logs secure-shop-e2e-keycloak")
+        _save_logs(state)
+        raise StackError(f"The stack did not start. Logs: {RUN_DIR}\n{result.stdout[-3000:]}")
+
+
+def _save_state(state):
+    STATE_FILE.write_text(json.dumps(state, indent=2))
+    if not WINDOWS:
+        STATE_FILE.chmod(0o600)
+
+
+def _save_logs(state):
+    for name in (*SERVICES, "keycloak", "postgres"):
+        with open(_log_file(name), "a", encoding="utf-8") as log:
+            log.write(_live_log(state, name))
+
+
+def _live_log(state, name):
+    result = _compose(state, "logs", "--no-color", "--no-log-prefix", name)
+    return result.stdout if result.returncode == 0 else ""
+
+
+def _log_file(name):
+    return RUN_DIR / (name + ".log")
 
 
 def _compose(state, *args):
-    command = [
-        "docker", "compose", "--project-name", "secure-shop-e2e",
-        "--file", str(ROOT / "docker" / "docker-compose.yml"),
-        "--file", str(ROOT / "e2e" / "docker-compose.e2e.yml"),
-    ]
+    files = [ROOT / "docker" / "docker-compose.yml"]
+    if state["setup"] == DEBUG:
+        files.append(ROOT / "docker" / "docker-compose.debug.yml")
+    files.append(ROOT / "e2e" / "docker-compose.e2e.yml")
+    command = ["docker", "compose", "--project-name", PROJECT]
+    for file in files:
+        command += ["--file", str(file)]
+    return _run(command + list(args), {**os.environ, **state["secrets"]})
+
+
+def _run(command, env=None):
     return subprocess.run(
-        command + list(args),
-        env={**os.environ, **state["secrets"]},
+        command,
+        env=env,
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
 
 
-def _build(name):
-    folder = ROOT / "backend" / name
-    wrapper = str(folder / ("mvnw.cmd" if WINDOWS else "mvnw"))
-    # "clean" so that a jar left over from another version can't be the one that runs.
-    result = subprocess.run(
-        [wrapper, "-B", "-ntp", "-q", "-DskipTests", "clean", "package"],
-        cwd=folder,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+def _must(result, what):
     if result.returncode != 0:
-        raise StackError(f"Building {name} failed:\n{result.stdout[-3000:]}")
-
-
-def _jar(name):
-    jars = list((ROOT / "backend" / name / "target").glob(name + "-*.jar"))
-    if len(jars) != 1:
-        raise StackError(f"Expected one jar for {name}, found {len(jars)}")
-    return jars[0]
-
-
-def _spawn(state, name):
-    command = [java(), "-jar", str(_jar(name))]
-    if name == "gateway":
-        command.append("--spring.profiles.active=dev")
-    with open(log_file(name), "ab") as log:
-        process = subprocess.Popen(
-            command,
-            cwd=ROOT / "backend" / name,
-            env={**os.environ, **state["secrets"]},
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            # Its own group either way, so Ctrl+C in the terminal doesn't stop it halfway.
-            start_new_session=not WINDOWS,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0,
-        )
-    state["pids"][name] = process.pid
-    save_state(state)
-
-
-def _wait_for_service(state, name):
-    url, status = SERVICES[name]
-    pid = state["pids"][name]
-
-    def alive():
-        _reap(pid)
-        return _is_ours(pid, name)
-
-    _wait_for(url, status, 60, name, str(log_file(name)), alive)
-
-
-def _wait_for(url, status, seconds, name, where, alive=lambda: True):
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if not alive():
-            raise StackError(f"{name} stopped while starting. See {where}")
-        if _status_of(url) == status:
-            return
-        time.sleep(0.3)
-    raise StackError(f"{name} did not answer {status} on {url} within {seconds} s. See {where}")
-
-
-def _status_of(url):
-    try:
-        with urllib.request.urlopen(url, timeout=3) as response:
-            return response.status
-    except urllib.error.HTTPError as error:
-        return error.code
-    except OSError:
-        return None
-
-
-def _port_open(port):
-    with socket.socket() as probe:
-        probe.settimeout(0.5)
-        return probe.connect_ex(("127.0.0.1", port)) == 0
-
-
-def _is_ours(pid, name):
-    """True only for our own java process, in case the id was reused after a crash or reboot."""
-    if WINDOWS:
-        listing = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], stdout=subprocess.PIPE, text=True)
-        return "java" in listing.stdout.lower()
-    listing = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], stdout=subprocess.PIPE, text=True)
-    return f"{name}-" in listing.stdout and ".jar" in listing.stdout
-
-
-def _reap(pid):
-    """Collects a finished child, which would otherwise stay listed as a zombie."""
-    if not WINDOWS:
-        try:
-            os.waitpid(pid, os.WNOHANG)
-        except ChildProcessError:
-            pass  # started by an earlier command, not our child
+        raise StackError(f"{what} failed:\n{result.stdout[-3000:]}")
+    return result.stdout
 
 
 def _quiet(command):
