@@ -16,6 +16,8 @@
 
 `create` (`backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java:22`) runs in the class-level transaction; a single insert. Remove it; decide what a failed create records (a single insert either happens or not, so likely a log line only).
 
+Added 2027-01-01 (`tx-99` part 1): in the same commit, delete `ProductService.create(CreateProductRequest)` from `STILL_TRANSACTIONAL` in `product-service`'s `TransactionalBanTest`. The test fails until the line is gone.
+
 ## Stage log
 
 | Stage | Date | Status | Note |

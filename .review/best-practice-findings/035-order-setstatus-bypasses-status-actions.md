@@ -24,6 +24,8 @@
 - `@PreUpdate onUpdate` still uses `Instant.now()`. No production `save` updates an order since ADR-0016.
 - Fix with this finding: make the constructor `protected` (JPA needs no more) and drop the setters. Tests use `Order.place` plus a test-only status helper, or `JdbcTemplate` rows. Drop `@PreUpdate`, or move it to the `Clock`.
 
+**Interim guard (2027-01-01, `tx-99` part 1):** `OrderStatusWriteTest` in Order Service fails when production code outside `..repository..` uses `Order.setStatus`, method references included (`f5b3082`). It doesn't cover the constructor or the other setters. Still Open for step 6a: removing the setter also removes this test.
+
 **Understand first:** Fowler's *Remove Setting Method*, and why a JPA entity needs a no-arg constructor but not public setters (field access). Also how ArchUnit's `noClasses().should().callMethod(...)` expresses "nobody outside X calls Y".
 
 **Links:** ADR-0016, `tasks/tx-99-archunit-no-transactional` (the ArchUnit work), `tasks/tx-order-create` (adds `REJECTED`, so more transitions will rely on this).

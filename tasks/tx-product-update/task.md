@@ -16,6 +16,8 @@
 
 `update` (`backend/product-service/src/main/java/com/fahim/productservice/service/ProductService.java:41`) runs in the class-level transaction: read, change, save. Keep an explicit `save()`; lost updates need #8, not a transaction.
 
+Added 2027-01-01 (`tx-99` part 1): in the same commit, delete `ProductService.update(Long, UpdateProductRequest)` from `STILL_TRANSACTIONAL` in `product-service`'s `TransactionalBanTest`. The test fails until the line is gone.
+
 ## Stage log
 
 | Stage | Date | Status | Note |

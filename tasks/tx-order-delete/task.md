@@ -18,6 +18,8 @@
 
 Note from `tx-order-update` analysis (2026-11-22): with `POST /orders/{id}/cancel` planned, `DELETE` erases the history ADR-0015 keeps. Decide here whether `DELETE` stays, becomes admin-only, or goes.
 
+Added 2027-01-01 (`tx-99` part 1): in the same commit, delete `OrderService.delete(String, Long)` from `STILL_TRANSACTIONAL` in `order-service`'s `TransactionalBanTest`. The test fails until the line is gone.
+
 ## Stage log
 
 | Stage | Date | Status | Note |

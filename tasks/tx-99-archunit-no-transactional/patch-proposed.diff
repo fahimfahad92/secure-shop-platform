@@ -1,0 +1,391 @@
+diff --git a/backend/order-service/pom.xml b/backend/order-service/pom.xml
+index c8a2718..1be2069 100644
+--- a/backend/order-service/pom.xml
++++ b/backend/order-service/pom.xml
+@@ -32,6 +32,10 @@
+              Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
+              (finding #32). -->
+         <testcontainers.version>1.21.4</testcontainers.version>
++        <!-- Core ArchUnit, called from plain JUnit @Test methods. Not archunit-junit5: Surefire 3.5.3
++             (managed by Boot 3.5.5) reports "Tests run: 0" for @ArchTest rules and passes the build
++             on a violation. -->
++        <archunit.version>1.5.1</archunit.version>
+     </properties>
+     <dependencies>
+         <dependency>
+@@ -104,6 +108,13 @@
+             <artifactId>postgresql</artifactId>
+             <scope>test</scope>
+         </dependency>
++
++        <dependency>
++            <groupId>com.tngtech.archunit</groupId>
++            <artifactId>archunit</artifactId>
++            <version>${archunit.version}</version>
++            <scope>test</scope>
++        </dependency>
+     </dependencies>
+ 
+     <build>
+diff --git a/backend/order-service/src/test/java/com/fahim/orderservice/OrderStatusWriteTest.java b/backend/order-service/src/test/java/com/fahim/orderservice/OrderStatusWriteTest.java
+new file mode 100644
+index 0000000..7d3c025
+--- /dev/null
++++ b/backend/order-service/src/test/java/com/fahim/orderservice/OrderStatusWriteTest.java
+@@ -0,0 +1,36 @@
++package com.fahim.orderservice;
++
++import static com.tngtech.archunit.core.domain.JavaAccess.Predicates.target;
++import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
++import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.name;
++import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
++import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
++
++import com.fahim.orderservice.model.Order;
++import com.tngtech.archunit.core.importer.ClassFileImporter;
++import com.tngtech.archunit.core.importer.ImportOption;
++import org.junit.jupiter.api.Test;
++
++/**
++ * Order status changes only through the conditional updates in {@code OrderRepository} (ADR-0016).
++ * The setter exists for tests; this rule goes away with it (finding #35).
++ */
++class OrderStatusWriteTest {
++
++    /**
++     * {@code accessTargetWhere} also catches {@code order::setStatus}; {@code callMethod} doesn't.
++     */
++    @Test
++    void noProductionCodeCallsSetStatus() {
++        noClasses()
++                .that()
++                .resideOutsideOfPackage("..repository..")
++                .should()
++                .accessTargetWhere(target(name("setStatus")).and(target(owner(type(Order.class)))))
++                .because("order status changes only through OrderRepository (ADR-0016)")
++                .check(
++                        new ClassFileImporter()
++                                .withImportOption(new ImportOption.DoNotIncludeTests())
++                                .importPackagesOf(OrderServiceApplication.class));
++    }
++}
+diff --git a/backend/order-service/src/test/java/com/fahim/orderservice/TransactionalBanTest.java b/backend/order-service/src/test/java/com/fahim/orderservice/TransactionalBanTest.java
+new file mode 100644
+index 0000000..60a8ee7
+--- /dev/null
++++ b/backend/order-service/src/test/java/com/fahim/orderservice/TransactionalBanTest.java
+@@ -0,0 +1,81 @@
++package com.fahim.orderservice;
++
++import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.fahim.orderservice.service.OrderService;
++import com.tngtech.archunit.core.domain.JavaClass;
++import com.tngtech.archunit.core.domain.JavaClasses;
++import com.tngtech.archunit.core.domain.JavaMethod;
++import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
++import com.tngtech.archunit.core.importer.ClassFileImporter;
++import com.tngtech.archunit.core.importer.ImportOption;
++import java.util.Set;
++import java.util.TreeSet;
++import java.util.stream.Collectors;
++import org.junit.jupiter.api.Test;
++
++/**
++ * No new {@code @Transactional} outside the repositories (ADR-0015). The methods that still carry
++ * it are listed below, and the list may only shrink: finding #30 removes them one by one.
++ */
++class TransactionalBanTest {
++
++    private static final Set<String> STILL_TRANSACTIONAL =
++            Set.of(
++                    "OrderService.getAll(String)",
++                    "OrderService.getById(String, Long)",
++                    "OrderService.delete(String, Long)");
++
++    private static final Set<String> TRANSACTIONAL_ANNOTATIONS =
++            Set.of(
++                    "org.springframework.transaction.annotation.Transactional",
++                    "jakarta.transaction.Transactional");
++
++    private static final JavaClasses CHECKED_CLASSES =
++            new ClassFileImporter()
++                    .withImportOption(new ImportOption.DoNotIncludeTests())
++                    .importPackagesOf(OrderServiceApplication.class)
++                    .that(resideOutsideOfPackage("..repository.."));
++
++    @Test
++    void onlyListedMethodsAreTransactional() {
++        Set<String> found = new TreeSet<>();
++        for (JavaClass type : CHECKED_CLASSES) {
++            if (isTransactional(type)) {
++                found.add(type.getSimpleName());
++            }
++            for (JavaMethod method : type.getMethods()) {
++                if (isTransactional(method)) {
++                    found.add(describe(method));
++                }
++            }
++        }
++
++        assertThat(found)
++                .as(
++                        "ADR-0015 bans @Transactional outside the repositories. Don't add to"
++                                + " STILL_TRANSACTIONAL. If you removed an annotation, delete its line")
++                .containsExactlyInAnyOrderElementsOf(STILL_TRANSACTIONAL);
++    }
++
++    /** Without this, a scan that finds no classes would pass once the list is empty. */
++    @Test
++    void productionClassesAreScanned() {
++        assertThat(CHECKED_CLASSES.contain(OrderService.class)).isTrue();
++    }
++
++    private static boolean isTransactional(CanBeAnnotated element) {
++        return TRANSACTIONAL_ANNOTATIONS.stream()
++                .anyMatch(
++                        name -> element.isAnnotatedWith(name) || element.isMetaAnnotatedWith(name));
++    }
++
++    private static String describe(JavaMethod method) {
++        String parameters =
++                method.getRawParameterTypes().stream()
++                        .map(JavaClass::getSimpleName)
++                        .collect(Collectors.joining(", "));
++        return method.getOwner().getSimpleName() + "." + method.getName() + "(" + parameters + ")";
++    }
++}
+diff --git a/backend/product-service/pom.xml b/backend/product-service/pom.xml
+index c4ad7f9..dac1232 100644
+--- a/backend/product-service/pom.xml
++++ b/backend/product-service/pom.xml
+@@ -32,6 +32,10 @@
+              Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
+              (finding #32). -->
+         <testcontainers.version>1.21.4</testcontainers.version>
++        <!-- Core ArchUnit, called from plain JUnit @Test methods. Not archunit-junit5: Surefire 3.5.3
++             (managed by Boot 3.5.5) reports "Tests run: 0" for @ArchTest rules and passes the build
++             on a violation. -->
++        <archunit.version>1.5.1</archunit.version>
+     </properties>
+     <dependencies>
+         <dependency>
+@@ -104,6 +108,13 @@
+             <artifactId>postgresql</artifactId>
+             <scope>test</scope>
+         </dependency>
++
++        <dependency>
++            <groupId>com.tngtech.archunit</groupId>
++            <artifactId>archunit</artifactId>
++            <version>${archunit.version}</version>
++            <scope>test</scope>
++        </dependency>
+     </dependencies>
+ 
+     <build>
+diff --git a/backend/product-service/src/test/java/com/fahim/productservice/TransactionalBanTest.java b/backend/product-service/src/test/java/com/fahim/productservice/TransactionalBanTest.java
+new file mode 100644
+index 0000000..fdf63fc
+--- /dev/null
++++ b/backend/product-service/src/test/java/com/fahim/productservice/TransactionalBanTest.java
+@@ -0,0 +1,83 @@
++package com.fahim.productservice;
++
++import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.fahim.productservice.service.ProductService;
++import com.tngtech.archunit.core.domain.JavaClass;
++import com.tngtech.archunit.core.domain.JavaClasses;
++import com.tngtech.archunit.core.domain.JavaMethod;
++import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
++import com.tngtech.archunit.core.importer.ClassFileImporter;
++import com.tngtech.archunit.core.importer.ImportOption;
++import java.util.Set;
++import java.util.TreeSet;
++import java.util.stream.Collectors;
++import org.junit.jupiter.api.Test;
++
++/**
++ * No new {@code @Transactional} outside the repositories (ADR-0015). The methods that still carry
++ * it are listed below, and the list may only shrink: finding #30 removes them one by one.
++ */
++class TransactionalBanTest {
++
++    private static final Set<String> STILL_TRANSACTIONAL =
++            Set.of(
++                    "ProductService.create(CreateProductRequest)",
++                    "ProductService.getAll()",
++                    "ProductService.getById(Long)",
++                    "ProductService.update(Long, UpdateProductRequest)",
++                    "ProductService.delete(Long)");
++
++    private static final Set<String> TRANSACTIONAL_ANNOTATIONS =
++            Set.of(
++                    "org.springframework.transaction.annotation.Transactional",
++                    "jakarta.transaction.Transactional");
++
++    private static final JavaClasses CHECKED_CLASSES =
++            new ClassFileImporter()
++                    .withImportOption(new ImportOption.DoNotIncludeTests())
++                    .importPackagesOf(ProductServiceApplication.class)
++                    .that(resideOutsideOfPackage("..repository.."));
++
++    @Test
++    void onlyListedMethodsAreTransactional() {
++        Set<String> found = new TreeSet<>();
++        for (JavaClass type : CHECKED_CLASSES) {
++            if (isTransactional(type)) {
++                found.add(type.getSimpleName());
++            }
++            for (JavaMethod method : type.getMethods()) {
++                if (isTransactional(method)) {
++                    found.add(describe(method));
++                }
++            }
++        }
++
++        assertThat(found)
++                .as(
++                        "ADR-0015 bans @Transactional outside the repositories. Don't add to"
++                                + " STILL_TRANSACTIONAL. If you removed an annotation, delete its line")
++                .containsExactlyInAnyOrderElementsOf(STILL_TRANSACTIONAL);
++    }
++
++    /** Without this, a scan that finds no classes would pass once the list is empty. */
++    @Test
++    void productionClassesAreScanned() {
++        assertThat(CHECKED_CLASSES.contain(ProductService.class)).isTrue();
++    }
++
++    private static boolean isTransactional(CanBeAnnotated element) {
++        return TRANSACTIONAL_ANNOTATIONS.stream()
++                .anyMatch(
++                        name -> element.isAnnotatedWith(name) || element.isMetaAnnotatedWith(name));
++    }
++
++    private static String describe(JavaMethod method) {
++        String parameters =
++                method.getRawParameterTypes().stream()
++                        .map(JavaClass::getSimpleName)
++                        .collect(Collectors.joining(", "));
++        return method.getOwner().getSimpleName() + "." + method.getName() + "(" + parameters + ")";
++    }
++}
+diff --git a/backend/user-service/pom.xml b/backend/user-service/pom.xml
+index b652d5a..8015cca 100644
+--- a/backend/user-service/pom.xml
++++ b/backend/user-service/pom.xml
+@@ -32,6 +32,10 @@
+              Docker rejects (minimum 1.40). 1.21.4 fixes it. Remove once the parent is >= 3.5.16
+              (finding #32). -->
+         <testcontainers.version>1.21.4</testcontainers.version>
++        <!-- Core ArchUnit, called from plain JUnit @Test methods. Not archunit-junit5: Surefire 3.5.3
++             (managed by Boot 3.5.5) reports "Tests run: 0" for @ArchTest rules and passes the build
++             on a violation. -->
++        <archunit.version>1.5.1</archunit.version>
+     </properties>
+     <dependencies>
+         <dependency>
+@@ -104,6 +108,13 @@
+             <artifactId>postgresql</artifactId>
+             <scope>test</scope>
+         </dependency>
++
++        <dependency>
++            <groupId>com.tngtech.archunit</groupId>
++            <artifactId>archunit</artifactId>
++            <version>${archunit.version}</version>
++            <scope>test</scope>
++        </dependency>
+     </dependencies>
+ 
+     <build>
+diff --git a/backend/user-service/src/test/java/com/fahim/userservice/TransactionalBanTest.java b/backend/user-service/src/test/java/com/fahim/userservice/TransactionalBanTest.java
+new file mode 100644
+index 0000000..f09aa7d
+--- /dev/null
++++ b/backend/user-service/src/test/java/com/fahim/userservice/TransactionalBanTest.java
+@@ -0,0 +1,80 @@
++package com.fahim.userservice;
++
++import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
++import static org.assertj.core.api.Assertions.assertThat;
++
++import com.fahim.userservice.service.ProfileService;
++import com.tngtech.archunit.core.domain.JavaClass;
++import com.tngtech.archunit.core.domain.JavaClasses;
++import com.tngtech.archunit.core.domain.JavaMethod;
++import com.tngtech.archunit.core.domain.properties.CanBeAnnotated;
++import com.tngtech.archunit.core.importer.ClassFileImporter;
++import com.tngtech.archunit.core.importer.ImportOption;
++import java.util.Set;
++import java.util.TreeSet;
++import java.util.stream.Collectors;
++import org.junit.jupiter.api.Test;
++
++/**
++ * No new {@code @Transactional} outside the repositories (ADR-0015). The methods that still carry
++ * it are listed below, and the list may only shrink: finding #30 removes them one by one.
++ */
++class TransactionalBanTest {
++
++    private static final Set<String> STILL_TRANSACTIONAL =
++            Set.of(
++                    "ProfileService.getBySub(String)",
++                    "ProfileService.update(String, UpdateProfileRequest)");
++
++    private static final Set<String> TRANSACTIONAL_ANNOTATIONS =
++            Set.of(
++                    "org.springframework.transaction.annotation.Transactional",
++                    "jakarta.transaction.Transactional");
++
++    private static final JavaClasses CHECKED_CLASSES =
++            new ClassFileImporter()
++                    .withImportOption(new ImportOption.DoNotIncludeTests())
++                    .importPackagesOf(UserServiceApplication.class)
++                    .that(resideOutsideOfPackage("..repository.."));
++
++    @Test
++    void onlyListedMethodsAreTransactional() {
++        Set<String> found = new TreeSet<>();
++        for (JavaClass type : CHECKED_CLASSES) {
++            if (isTransactional(type)) {
++                found.add(type.getSimpleName());
++            }
++            for (JavaMethod method : type.getMethods()) {
++                if (isTransactional(method)) {
++                    found.add(describe(method));
++                }
++            }
++        }
++
++        assertThat(found)
++                .as(
++                        "ADR-0015 bans @Transactional outside the repositories. Don't add to"
++                                + " STILL_TRANSACTIONAL. If you removed an annotation, delete its line")
++                .containsExactlyInAnyOrderElementsOf(STILL_TRANSACTIONAL);
++    }
++
++    /** Without this, a scan that finds no classes would pass once the list is empty. */
++    @Test
++    void productionClassesAreScanned() {
++        assertThat(CHECKED_CLASSES.contain(ProfileService.class)).isTrue();
++    }
++
++    private static boolean isTransactional(CanBeAnnotated element) {
++        return TRANSACTIONAL_ANNOTATIONS.stream()
++                .anyMatch(
++                        name -> element.isAnnotatedWith(name) || element.isMetaAnnotatedWith(name));
++    }
++
++    private static String describe(JavaMethod method) {
++        String parameters =
++                method.getRawParameterTypes().stream()
++                        .map(JavaClass::getSimpleName)
++                        .collect(Collectors.joining(", "));
++        return method.getOwner().getSimpleName() + "." + method.getName() + "(" + parameters + ")";
++    }
++}

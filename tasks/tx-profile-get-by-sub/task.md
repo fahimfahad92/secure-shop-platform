@@ -18,6 +18,8 @@
 
 ADR-0015 (2026-11-22) has no exception, `readOnly` included: the annotation is removed with no replacement. The repository call runs in its own `readOnly` transaction; reads that must agree use one query (join or fetch join).
 
+Added 2027-01-01 (`tx-99` part 1): in the same commit, delete `ProfileService.getBySub(String)` from `STILL_TRANSACTIONAL` in `user-service`'s `TransactionalBanTest`. The test fails until the line is gone.
+
 ## Stage log
 
 | Stage | Date | Status | Note |

@@ -40,4 +40,6 @@
 
 **Progress (2026-11-29, `tx-order-create`):** `OrderService.create` has no `@Transactional` (PR #16, `633e8cf`…`6d3560d`). Fahim chose to insert the order only after the Product call (ADR-0015 revised: a failed create is logged, not stored; no `CREATING`, prices stay `NOT NULL`). `REJECTED` + `failure_reason` for an order whose product was removed (ADR-0016). Still Open: 12 method tasks and `tx-99` remain (`tx-99` part 1 in step 2, the rest in step 7).
 
+**Progress (2027-01-01, `tx-99` part 1):** `TransactionalBanTest` in Order, Product and User Service fails on any `@Transactional` outside `..repository..` that is not on its list of ten methods (`f5b3082`, `d41189b`, `03ae2dd`). Still Open: the method tasks and `tx-99` part 2 remain, all in step 7.
+
 **When done:** ADR in `docs/adr/`; mark it `Done`; #1 and #2 reference the ADR.
