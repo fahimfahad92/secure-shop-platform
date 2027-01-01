@@ -5,7 +5,7 @@
 | Reference | Step 3, task 2 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `chore/port-renumber`, from `main` |
 | Depends on | container-design |
 | Related | ADR-0017 |
 | Stage | not started |

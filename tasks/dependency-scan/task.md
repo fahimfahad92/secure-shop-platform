@@ -5,7 +5,7 @@
 | Reference | Step 3, task 6 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `ci/dependency-scan`, from `main` |
 | Depends on | sast |
 | Related | #04 Phase 3; finding #14 |
 | Stage | not started |

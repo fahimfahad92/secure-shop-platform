@@ -5,7 +5,7 @@
 | Reference | Step 3, task 8 of 10 |
 | Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
-| Target branch | new, from `main` |
+| Target branch | `ci/adr-threat-lint`, from `main` |
 | Depends on | image-scan |
 | Related | #04 Phase 4b |
 | Stage | not started |

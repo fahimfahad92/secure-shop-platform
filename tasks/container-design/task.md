@@ -8,7 +8,7 @@
 | Target branch | `docs/container-design` |
 | Depends on | — |
 | Related | #04 Phase 0 (design); ADR-0001, 0009, 0010, 0014; T40 |
-| Stage | not started |
+| Stage | plan |
 | Created | 2027-01-01 |
 
 ## Task
@@ -29,3 +29,5 @@ Decided by Fahim 2027-01-01:
 | Stage | Date | Status | Note |
 |---|---|---|---|
 | — | 2027-01-01 | created | Part of the step 3 breakdown |
+| analysis | 2027-01-01 | approved | All five decisions approved. Four Keycloak address designs run in containers; `localhost` as issuer does not work for the Gateway by configuration alone |
+| plan | 2027-01-01 | waiting for approval | |
