@@ -10,7 +10,7 @@ Strictly sequential: each step is merged before the next starts. `#01`–`#05` a
 |---|---|---|---|
 | 0 | #01 v1 | Done 2026-10-04 | Gateway (BFF), Order, Product and User Service, Keycloak realm as code |
 | 1 | #05 threat model | Done 2026-11-08 (PR #7) | Living threat model, ADR-0001 to 0014 |
-| 2 | Review findings that later steps build on | In progress since 2026-11-14 | Done: findings #18 and #19 (fail-closed security rules), a freeze rule against new `@Transactional` (`tx-99` part 1). Left: closing PR (ADR-0015 and ADR-0016 move to `Accepted`) |
+| 2 | Review findings that later steps build on | Done 2027-01-01 (PR #23) | Findings #2, #4, #18, #19, #22, #29, #31; a freeze rule against new `@Transactional` (`tx-99` part 1); [full-stack check](../e2e/README.md); ADR-0015 and ADR-0016 |
 | 3 | #04 DevSecOps pipeline | Planned | All services in containers, only the Gateway port published, scanners in CI, first security code review. Finds only, doesn't fix |
 | 4 | #02 container and app hardening | Planned | Security tests first, then database roles, realm, secrets, Actuator, headers, and fixes for what step 3 found |
 | 5 | #03 service-to-service security | Planned | Client Credentials on Order → Product, `reserve-stock`, audience pinning |
@@ -91,6 +91,7 @@ The other findings are bug fixes, config, cleanups or missing tests. Those that 
 
 ## Changes to this plan
 
+- **2027-01-01:** step 2 closed. The full-stack check found [BUG-001](../.review/issues/BUG-001-gateway-500-when-refresh-fails.md) (Gateway answers `500` when a token refresh fails). It is not critical and has no step yet, but has to be fixed before step 6b.
 - **2026-12-26:** plan moved here from a private planning repo. AWS deployment became step 9. Findings #15, #16, #17, #20, #21, #23, #24 and #26 moved from step 7 to step 4. TLS moved from step 4 to step 9, following ADR-0014. Security code reviews added to steps 3 and 9.
 - **2026-11-29:** step 2 cut down to what later steps build on; #5 and #6 moved to step 4, API contract items to the new step 6a, the rest to step 7. Steps 7 and 8 added.
 - **2026-10-10:** order changed to #05, review findings, #04, #02, #03, then #01 v2.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-11-22, revised 2026-11-29 (order create inserts after the Product call) |
 | Category | architecture |
 | Impact | high |
@@ -180,3 +180,4 @@ Reversal: put the annotations back. The status columns stay useful either way. N
 | 2 | 2026-11-22 | architecture-kata-reviewer | 8.5/10 | REVISE (defense failed: in-flight vs business `PENDING` not separated) |
 | 3 | 2026-11-22 | architecture-kata-reviewer | 9/10 | ACCEPT (Defense: passed 2026-11-22) |
 | 4 | 2026-11-29 | — | not graded | Order-create revision (B2): re-grade skipped by Fahim; round 3 score (9) stands for the rest |
+| Accepted | 2027-01-01 | Fahim | 9/10 | Step 2 closed. The order-create revision was not graded, but it is built and tested (PR #16) |

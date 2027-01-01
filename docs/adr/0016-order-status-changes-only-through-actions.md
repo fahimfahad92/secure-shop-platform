@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed |
+| Status | Accepted |
 | Date | 2026-11-22, updated 2026-11-29 (`REJECTED` for a removed product; confirm checks the product) |
 | Category | architecture |
 | Impact | normal |
@@ -133,3 +133,4 @@ Done in one change (PR #12): V3 (`status_changed_at`, backfilled from `updated_a
 | Round | Date | Reviewer | Score | Verdict |
 |---|---|---|---|---|
 | 1 | 2026-11-28 | architecture-kata-reviewer | 8/10 | ACCEPT |
+| Accepted | 2027-01-01 | Fahim | 8/10 | Step 2 closed |
