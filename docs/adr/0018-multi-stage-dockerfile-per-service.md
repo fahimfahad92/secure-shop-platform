@@ -1,0 +1,85 @@
+# 0018. One multi-stage Dockerfile per service
+
+| | |
+|---|---|
+| Status | Proposed |
+| Date | 2027-01-01 |
+| Category | architecture |
+| Impact | normal |
+| Deciders | Fahim |
+| Step | 3 (#04 Phase 0) |
+| Drivers | #04 Phase 0 and Phase 4; #02 Phase 1; T45, T46, T47 |
+| Supersedes | — |
+| Superseded by | — |
+
+## Context and problem statement
+
+The four services have no container images. Step 3 needs images to run the full stack and to scan. Step 4 then hardens them: non-root user, smaller base image, health check, JVM flags.
+
+How are the images built?
+
+## Decision drivers
+
+- A new laptop runs the stack with Docker alone
+- The image always matches the source it was built from
+- Each layer is visible, because hardening it is the point of step 4
+- CI builds one service without touching the others
+
+## Considered options
+
+| Option | Pros | Cons |
+|---|---|---|
+| **Multi-stage Dockerfile per service: build with Maven on a JDK, run on a JRE** | Only Docker needed; image always built from current source; build tools stay out of the final image; every line is ours to harden | CI compiles twice, once for the tests and once for the image; four almost identical files |
+| Dockerfile that copies a jar built outside | Smallest file; no second compile | Needs Java and a Maven build first; a stale jar goes into the image without a warning |
+| Buildpacks (`spring-boot:build-image`) | No Dockerfile; non-root by default; rebases onto patched base images | Hides what step 4 is meant to teach; large builder image; `docker compose build` can't use it |
+| Jib | Fast, no Docker daemon, good layers | One more Maven plugin in four builds; hides the layers; `docker compose build` can't use it |
+
+## Decision outcome
+
+**Chosen: one multi-stage `Dockerfile` in each `backend/<service>/`.**
+
+- Build stage: JDK 21 and the service's own Maven wrapper. Tests are skipped here, because CI runs them in their own job and they need Docker (Testcontainers)
+- Runtime stage: a JRE 21 image and the jar, nothing else
+- **Unhardened on purpose until step 4:** default root user, no runtime flags. The image scan needs a real starting point (#04)
+- A `.dockerignore` per service that lets in only what the build needs (T47)
+- No secret is a build argument or an `ENV` line. Secrets arrive when the container starts
+
+## One-minute answer
+
+Each service has its own Dockerfile that compiles the code in one stage and runs it on a JRE in the next, so a new laptop needs only Docker and the image always matches the source. Buildpacks would give us a hardened image for free, but hardening it ourselves is what the next step is about. The cost is that CI compiles each service twice and we keep four similar files in step.
+
+## Consequences
+
+### Positive
+
+- `docker compose up --build` is the whole setup
+- The compiler, Maven and the source stay out of the final image
+
+### Negative (residual risk)
+
+- **Runs as root** until step 4 (T45, 10 Medium)
+- **Base images are named by tag**, so their content can change between builds (T46, 11 Medium). Digests come in step 4
+- **The first build is slow**, because Maven downloads every dependency. Later builds reuse a cached layer while `pom.xml` is unchanged
+- **Four files can drift apart.** Accepted: shared code is finding #13, step 7
+
+## Verification
+
+Nothing is built yet. `containerize-services` has to show:
+
+- All four images build from a clean clone with Docker alone
+- The full-stack check passes against the containers
+- `docker history` and the files in each final image show no secret, source code or Maven
+
+## Migration path
+
+Moving to Buildpacks or Jib later means deleting the Dockerfiles and changing the CI build step. The services don't change.
+
+## Revisit trigger
+
+- Build time in CI becomes a problem
+- Keeping the four files in step costs more than it teaches, after step 4
+
+## Review record
+
+| Round | Date | Reviewer | Score | Verdict |
+|---|---|---|---|---|

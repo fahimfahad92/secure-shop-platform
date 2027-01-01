@@ -19,10 +19,11 @@ All four `secure-shop-platform` services, plus the repo overall for secret scann
 
 Today `docker/docker-compose.yml` runs only Postgres and Keycloak; the four services run from the IDE or `./mvnw spring-boot:run`, and none has a Dockerfile. Phase 4 (image scan), Phase 5 (DAST against the stack) and all of #02's Dockerfile/compose hardening assume containers exist, so this comes first.
 
-- One `Dockerfile` per service under `backend/<service>/`. Plain and **unhardened on purpose**: single-stage or simple multi-stage, default (root) user, no runtime flags. #02 hardens them; Phase 4 needs real findings to report
+- One `Dockerfile` per service under `backend/<service>/`. Plain and **unhardened on purpose**: simple multi-stage ([ADR-0018](../adr/0018-multi-stage-dockerfile-per-service.md)), default (root) user, no runtime flags. #02 hardens them; Phase 4 needs real findings to report
 - Add the four services to `docker/docker-compose.yml`, wired to Postgres and Keycloak by container hostname instead of `localhost` (issuer URI, datasource URLs, `*-service.base-url`), secrets from `docker/.env` as today
-- **Publish only the Gateway** (threat T40, DREAD 13): services, Postgres and Keycloak's admin side sit on an internal compose network with no published ports (or `127.0.0.1` bindings for local debugging), so nothing can call a service around the Gateway. Browser login still needs Keycloak's public endpoints reachable; that hostname decision is the Phase 0 ADR
-- Keycloak issuer gotcha: the token's `iss` must match what each service expects, whether the caller reached Keycloak as `localhost:8081` (browser) or `keycloak:8080` (container). Decide the hostname strategy (e.g. `KC_HOSTNAME`) and write it down
+- **Publish only the Gateway and Keycloak** (threat T40, DREAD 13; decided 2027-01-01), both on `127.0.0.1`: `8080` and `9090`. Services and Postgres have no published ports, so nothing can call a service around the Gateway. Keycloak's admin console shares its port with the login page. A separate debug compose file publishes the rest on `127.0.0.1`
+- Two networks: `app` (Gateway, services, Keycloak) and `data` (services, Postgres)
+- Keycloak issuer gotcha: the token's `iss` must match what each service expects, whether the caller is the browser or a container. Everyone uses `http://keycloak.localhost:9090` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md))
 - Startup order: services wait for Postgres and Keycloak (`depends_on` with `condition: service_healthy`)
 - CI builds each image (path-filtered, same as the existing per-service workflows) so later phases have something to scan
 - `docs/development.md` gets a "run the full stack in Docker" section. This also closes the open v1 done-criterion in #01 (README documents running the full compose stack with all four services)
