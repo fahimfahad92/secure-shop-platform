@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed |
+| Status | Proposed. Override approved: 7.5/10, 2027-01-01, reason: Fahim chose to skip the round 1 revision; its required changes stay open as known gaps |
 | Date | 2027-01-01 |
 | Category | architecture |
 | Impact | normal |
@@ -83,3 +83,5 @@ Moving to Buildpacks or Jib later means deleting the Dockerfiles and changing th
 
 | Round | Date | Reviewer | Score | Verdict |
 |---|---|---|---|---|
+| 1 | 2027-01-01 | architecture-kata-reviewer | 7.5/10 | REVISE |
+| — | 2027-01-01 | Fahim (approver) | 7.5/10 | OVERRIDE. Round 1 score stands. Known gaps: no reasons for rejecting the alternatives, shared Dockerfile not considered, tested jar is not the shipped jar, stale image without `--build`, `docker/.env` not mentioned, wrong reference to finding #13 |
