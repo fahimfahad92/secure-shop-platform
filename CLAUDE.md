@@ -12,9 +12,10 @@ Guidance for Claude Code in this repo. Four Spring Boot services behind a Gatewa
 | Requirements and done criteria per project (`#01`–`#05`) | [docs/requirements/](docs/requirements/README.md) |
 | How the system works | [docs/architecture.md](docs/architecture.md), [docs/services/](docs/services/) |
 | Run, test, format, CI | [docs/development.md](docs/development.md) |
+| Set up a new computer (`python3 e2e/run.py setup`), test the full flow yourself (`python3 e2e/run.py`) | [e2e/README.md](e2e/README.md) |
 | Decisions and the ADR rules | [docs/adr/README.md](docs/adr/README.md) |
 | Threats and the update rules | [docs/threat-model/README.md](docs/threat-model/README.md) |
-| Open review findings | [.review/](.review/README.md) |
+| Open review findings and bugs | [.review/](.review/README.md) |
 | Task records | [tasks/README.md](tasks/README.md) |
 
 All planning and records for this project live here, not in another repo.

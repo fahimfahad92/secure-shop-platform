@@ -19,9 +19,9 @@ You need Docker and JDK 21. Maven comes with each service (`./mvnw`).
 
 1. Create the secrets file (first time only):
    ```bash
-   cp docker/.env.example docker/.env
+   python3 e2e/run.py setup
    ```
-   Fill in the three values with random strings (`openssl rand -hex 32`). Details: [keycloak-setup.md](keycloak-setup.md).
+   It checks the tools and fills `docker/.env` with three random values. By hand: copy `docker/.env.example` to `docker/.env` and fill them in (`openssl rand -hex 32`). Details: [keycloak-setup.md](keycloak-setup.md).
 
 2. Start Postgres and Keycloak:
    ```bash
@@ -130,6 +130,10 @@ cd backend/<service> && ./mvnw verify
 | Product, Order, User | Yes | Testcontainers Postgres, real RS256 test tokens, Keycloak and service calls mocked |
 
 How each service's tests work is in its own doc under [services/](services/).
+
+### Full-stack check
+
+`python3 e2e/run.py` starts everything with real Keycloak and Postgres, runs the whole flow and stops again. It uses its own containers and data. Run it after a change to security rules, the Gateway, the realm or a call between services. Details: [e2e/README.md](../e2e/README.md).
 
 ### Architecture tests
 
