@@ -22,13 +22,18 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # One address for browser, services and containers, because it is part of every token
+      # (ADR-0017). The port is part of it too, so Keycloak listens on 9090 inside as well.
+      KC_HTTP_PORT: 9090
+      KC_HOSTNAME: http://keycloak.localhost:9090
       # Substituted into the ${...} placeholders of the realm file at import time.
       # Real values live in docker/.env (gitignored); see docker/.env.example.
       KEYCLOAK_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_GATEWAY_CLIENT_SECRET:?set it in docker/.env}
       KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:?set it in docker/.env}
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in docker/.env}
     ports:
-      - "8081:8080"
+      # This computer only: the admin console is on the same port.
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./keycloak-data:/opt/keycloak/data
       - ./keycloak/secure-shop-realm.json:/opt/keycloak/data/import/secure-shop-realm.json:ro

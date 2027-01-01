@@ -142,9 +142,9 @@ New users get the `user` role automatically through Keycloak's default roles. Th
 | `server.port` | `8083` |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/secure_shop?currentSchema=user_schema` |
 | `spring.flyway.schemas` | `user_schema` |
-| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `http://localhost:8081/realms/secure-shop` |
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `http://keycloak.localhost:9090/realms/secure-shop` |
 | `spring.security.oauth2.resourceserver.jwt.audiences` | `user-service` |
-| `keycloak.admin.base-url` | `http://localhost:8081` |
+| `keycloak.admin.base-url` | `http://keycloak.localhost:9090` |
 | `keycloak.admin.realm` | `secure-shop` |
 | `keycloak.admin.client-id` | `user-service-admin-client` |
 | `keycloak.admin.client-secret` | `${KEYCLOAK_ADMIN_CLIENT_SECRET}` |
@@ -177,4 +177,4 @@ cd backend/user-service && ./mvnw verify   # needs Docker for Testcontainers
 
 - curl: [`postman/user-service-curl.md`](../../postman/user-service-curl.md)
 - Postman: **User Service** folder, then **Auth → Get Token (registered user)**
-- Through the Gateway: `POST http://localhost:8090/users/register` needs no login and no CSRF token
+- Through the Gateway: `POST http://localhost:8080/users/register` needs no login and no CSRF token

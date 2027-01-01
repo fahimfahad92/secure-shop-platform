@@ -15,7 +15,7 @@ ENV_EXAMPLE = stack.ROOT / "docker" / ".env.example"
 
 def run():
     """Prints one line per check. Returns 0 when everything is ready, 2 otherwise."""
-    results = [_python(), _java(), _docker(), _compose(), _ports(), _dev_secrets()]
+    results = [_python(), _java(), _docker(), _compose(), _keycloak_name(), _ports(), _dev_secrets()]
     for ok, text in results:
         print(("  ok       " if ok else "  MISSING  ") + text)
     if all(ok for ok, _ in results):
@@ -49,6 +49,12 @@ def _compose():
     found = re.match(r"(\d+)\.(\d+)", version)
     ok = found is not None and (int(found.group(1)), int(found.group(2))) >= (2, 24)
     return ok, f"Docker Compose {version or 'not found'} (needs 2.24 or later)"
+
+
+def _keycloak_name():
+    if stack.keycloak_name_resolves():
+        return True, f"{stack.KEYCLOAK_HOST} leads to this computer"
+    return False, stack.KEYCLOAK_NAME_HELP
 
 
 def _ports():

@@ -2,6 +2,8 @@
 
 **Status:** built 2026-10-03, merged 2026-10-04 (PR #5). This is the design as written then; [docs/services/gateway.md](../services/gateway.md) describes the Gateway today. 22 Gateway tests passed at the time. End-to-end checks against the live stack also passed: dev login, browser Authorization Code + PKCE through the real Keycloak login form, relay, CSRF, and both logouts. Fahim said yes to all three open questions (see "Decisions on open questions" at the end) and asked for the dev login API (section 5b).
 
+> Ports and the Keycloak address in this document are the ones of that time. Today's are in [development.md](../development.md#ports).
+
 ## What the Gateway is
 
 One Spring Boot service on `:8090`. It is the only thing a browser talks to.

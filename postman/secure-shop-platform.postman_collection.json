@@ -16,7 +16,7 @@
   "variable": [
     {
       "key": "gatewayBaseUrl",
-      "value": "http://localhost:8090"
+      "value": "http://localhost:8080"
     },
     {
       "key": "xsrfToken",
@@ -24,7 +24,7 @@
     },
     {
       "key": "orderServiceBaseUrl",
-      "value": "http://localhost:8080"
+      "value": "http://localhost:8081"
     },
     {
       "key": "orderId",
@@ -32,7 +32,7 @@
     },
     {
       "key": "keycloakUrl",
-      "value": "http://localhost:8081"
+      "value": "http://keycloak.localhost:9090"
     },
     {
       "key": "realm",
@@ -403,7 +403,7 @@
     },
     {
       "name": "Gateway (BFF)",
-      "description": "Everything through the Gateway on :8090 with a session cookie, the way the browser will. No bearer token here (auth is off for this folder); Postman's cookie jar carries JSESSIONID and XSRF-TOKEN. Start the Gateway with the dev profile so Dev Login exists, or log in through the browser at {{gatewayBaseUrl}}/oauth2/authorization/keycloak and copy the cookies. Writes send X-XSRF-TOKEN, which Dev Login stores in {{xsrfToken}}.",
+      "description": "Everything through the Gateway on :8080 with a session cookie, the way the browser will. No bearer token here (auth is off for this folder); Postman's cookie jar carries JSESSIONID and XSRF-TOKEN. Start the Gateway with the dev profile so Dev Login exists, or log in through the browser at {{gatewayBaseUrl}}/oauth2/authorization/keycloak and copy the cookies. Writes send X-XSRF-TOKEN, which Dev Login stores in {{xsrfToken}}.",
       "auth": {
         "type": "noauth"
       },

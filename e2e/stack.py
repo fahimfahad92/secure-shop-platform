@@ -18,10 +18,12 @@ RUN_DIR = ROOT / "e2e" / ".run"
 STATE_FILE = RUN_DIR / "state.json"
 WINDOWS = os.name == "nt"
 
-KEYCLOAK = "http://localhost:8081"
+# One name for browser, services and containers (ADR-0017). It is part of every token.
+KEYCLOAK_HOST = "keycloak.localhost"
+KEYCLOAK = f"http://{KEYCLOAK_HOST}:9090"
 REALM = KEYCLOAK + "/realms/secure-shop"
-GATEWAY = "http://localhost:8090"
-ORDER = "http://localhost:8080"
+GATEWAY = "http://localhost:8080"
+ORDER = "http://localhost:8081"
 PRODUCT = "http://localhost:8082"
 USER = "http://localhost:8083"
 
@@ -32,7 +34,11 @@ SERVICES = {
     "user-service": (USER + "/users/me", 401),
     "gateway": (GATEWAY + "/", 200),
 }
-PORTS = {5432: "Postgres", 8080: "Order", 8081: "Keycloak", 8082: "Product", 8083: "User", 8090: "Gateway"}
+PORTS = {5432: "Postgres", 8080: "Gateway", 8081: "Order", 8082: "Product", 8083: "User", 9090: "Keycloak"}
+KEYCLOAK_NAME_HELP = (
+    f"{KEYCLOAK_HOST} does not lead to this computer. Add this line to the hosts file"
+    f" (/etc/hosts, on Windows C:\\Windows\\System32\\drivers\\etc\\hosts): 127.0.0.1 {KEYCLOAK_HOST}"
+)
 SECRET_NAMES = (
     "KEYCLOAK_GATEWAY_CLIENT_SECRET",
     "KEYCLOAK_TEST_CLIENT_SECRET",
@@ -65,6 +71,8 @@ def up():
         raise StackError("A run is already up (or was not cleaned up). Stop it with: python3 e2e/run.py down")
     if shutil.which("docker") is None or _quiet(["docker", "info"]) != 0:
         raise StackError("Docker is not running. Start Docker Desktop and try again.")
+    if not keycloak_name_resolves():
+        raise StackError(KEYCLOAK_NAME_HELP)
     busy = busy_ports()
     if busy:
         raise StackError("Ports already in use: " + ", ".join(busy) + ". Stop the development stack first.")
@@ -106,6 +114,15 @@ def down():
 
 def busy_ports():
     return [f"{port} ({name})" for port, name in PORTS.items() if _port_open(port)]
+
+
+def keycloak_name_resolves():
+    """Names under .localhost should mean this computer, but not every system does that."""
+    try:
+        found = socket.getaddrinfo(KEYCLOAK_HOST, 9090, type=socket.SOCK_STREAM)
+    except OSError:
+        return False
+    return all(address[4][0] in ("127.0.0.1", "::1") for address in found)
 
 
 def java():

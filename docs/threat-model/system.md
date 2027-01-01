@@ -7,12 +7,12 @@ Elements, data flows, trust boundaries and assets. Index and process: [README.md
 | ID | Element | Type | Port | Holds / does |
 |---|---|---|---|---|
 | E1 | Browser / Postman | External entity | — | `JSESSIONID` (HttpOnly, `SameSite=Lax`) and `XSRF-TOKEN` (readable by JS). Never a token. Types the password into Keycloak's page, not the Gateway |
-| E2 | Gateway | Process | 8090 | BFF. Session per user holding access, refresh and ID tokens. Checks only "is there a session". Strips `Cookie` and `X-XSRF-TOKEN` before forwarding; relays the access token on private routes. CSRF on writes. Unmatched paths denied |
+| E2 | Gateway | Process | 8080 | BFF. Session per user holding access, refresh and ID tokens. Checks only "is there a session". Strips `Cookie` and `X-XSRF-TOKEN` before forwarding; relays the access token on private routes. CSRF on writes. Unmatched paths denied |
 | E3 | Gateway session store | Data store (in memory) | — | Security context + `OAuth2AuthorizedClient` (the user's tokens), per `HttpSession` |
 | E4 | Product Service | Process | 8082 | Catalog. `GET` public; writes need realm role `admin`. Validates `aud=product-service` |
-| E5 | Order Service | Process | 8080 | Orders. Scope `orders:read`/`orders:write` + role `user`. Owner = token `sub`, enforced in the query. Prices from the catalog |
+| E5 | Order Service | Process | 8081 | Orders. Scope `orders:read`/`orders:write` + role `user`. Owner = token `sub`, enforced in the query. Prices from the catalog |
 | E6 | User Service | Process | 8083 | Profiles. `POST /users/register` public; `/users/me` any valid token. Holds the `user-service-admin-client` secret |
-| E7 | Keycloak | External process | 8081 | Identity provider: users, passwords, roles, sessions, signing keys. Admin console with bootstrap admin `admin`/`admin` |
+| E7 | Keycloak | External process | 9090 | Identity provider: users, passwords, roles, sessions, signing keys. Admin console with bootstrap admin `admin`/`admin` |
 | E8 | Keycloak store | Data store | — | H2 files in `docker/keycloak-data/` (gitignored). Users, password hashes, client secrets, realm keys |
 | E9 | Postgres | Data store | 5432 | `product_schema`, `order_schema`, `user_schema` in one instance. Every service connects as superuser `postgres` |
 | E10 | Realm export + `docker/.env` | Data store (files) | — | `secure-shop-realm.json` (committed, secrets as `${...}`), `.env` (gitignored, real client secrets) |
@@ -27,9 +27,9 @@ Not built yet. This document describes today's setup until `containerize-service
 | | Today | After `containerize-services` |
 |---|---|---|
 | Services | On the host, all interfaces | In containers, not published |
-| Gateway | `8090`, all interfaces | `127.0.0.1:8080` |
-| Keycloak | `8081`, all interfaces | `127.0.0.1:9090`, as `keycloak.localhost` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)) |
-| Order / Product / User | `8080` / `8082` / `8083` | `8081` / `8082` / `8083`, internal only |
+| Gateway | `8080`, all interfaces | `127.0.0.1:8080` |
+| Keycloak | `127.0.0.1:9090`, as `keycloak.localhost` ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)) | Same |
+| Order / Product / User | `8081` / `8082` / `8083`, all interfaces | Same ports, internal only |
 | Postgres | `5432`, all interfaces | Internal only |
 
 Two networks:
@@ -49,13 +49,13 @@ flowchart LR
     end
 
     subgraph Z1[Edge]
-        G[E2 Gateway :8090]
+        G[E2 Gateway :8080]
         GS[(E3 Session store<br/>in memory)]
     end
 
     subgraph Z2[Internal services]
         P[E4 Product :8082]
-        O[E5 Order :8080]
+        O[E5 Order :8081]
         U[E6 User :8083]
     end
 
@@ -64,7 +64,7 @@ flowchart LR
     end
 
     subgraph Z4[Identity]
-        K[E7 Keycloak :8081]
+        K[E7 Keycloak :9090]
         KS[(E8 Keycloak H2)]
     end
 
@@ -103,7 +103,7 @@ Dashed arrows are flows the design doesn't intend but the current setup allows (
 | F9 | Services → Postgres | All reads and writes; Flyway migrations at startup | Username/password `postgres`/`postgres` from `application.properties` | TB4 |
 | F10 | Realm export + `.env` → Keycloak | Clients, roles, scopes, client secrets | File access on the host | TB8 |
 | F11 | Anyone on the network → service ports | Any API call, skipping the Gateway | Same token checks as F5 (services don't trust the Gateway) | TB7 |
-| F12 | Operator (or anyone on the network) → Keycloak admin console, Postgres | Realm administration; direct SQL | `admin`/`admin`; `postgres`/`postgres` | TB7 |
+| F12 | Operator → Keycloak admin console (this computer only), Postgres (anyone on the network) | Realm administration; direct SQL | `admin`/`admin`; `postgres`/`postgres` | TB7 |
 | F13 | GitHub, Docker Hub, quay.io, Maven Central → CI and image build | Actions, base images, libraries | Nothing of ours: trust in the publisher, TLS and the name or version we ask for | TB10 |
 
 ## Trust boundaries
@@ -116,7 +116,7 @@ Dashed arrows are flows the design doesn't intend but the current setup allows (
 | TB4 | Services ↔ Postgres | F9 | A password shared by all services, with superuser rights over every schema |
 | TB5 | Gateway / services ↔ Keycloak | F3, F8 | Client secret on F3; nothing on F8 beyond reaching the right host. No TLS on either |
 | TB6 | User Service ↔ Keycloak Admin API | F7 | Client secret; service-account roles limited to user management |
-| TB7 | Network ↔ host ports | F11, F12 | Services: their own token checks. Postgres and Keycloak admin: well-known default passwords. Docker publishes `5432` and `8081` on all interfaces, and Spring Boot binds the services to all interfaces, so the local network can reach them |
+| TB7 | Network ↔ host ports | F11, F12 | Services: their own token checks. Postgres and Keycloak admin: well-known default passwords. Keycloak's port is bound to `127.0.0.1` (since 2027-01-01). Docker publishes `5432` on all interfaces, and Spring Boot binds the services to all interfaces, so the local network can reach those |
 | TB8 | Repository / host files ↔ runtime | F10 | `.env` gitignored; the realm export holds `${...}` placeholders only |
 | TB9 | `app` network ↔ `data` network | F9 | **Planned, step 3.** Only the three services are on both networks |
 | TB10 | Third-party code ↔ our build | F13 | Library versions are fixed in each `pom.xml`. Actions are named by tag. The workflow token is read-only |

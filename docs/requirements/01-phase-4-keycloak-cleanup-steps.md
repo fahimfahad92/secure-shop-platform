@@ -2,6 +2,8 @@
 
 **Status:** done 2026-10-03, all 8 sections. Fahim did the console steps (1–5) and the deletes (6); Claude checked them through the Admin API, did the code changes (7, commit `dab0968` on `keycloak-cleanup-phase-4`), and turned the export into realm-as-code (8: `docker/keycloak/secure-shop-realm.json`, secrets via `docker/.env`, verified on a throwaway Keycloak). Merged 2026-10-04. Kept as a record; [docs/keycloak-setup.md](../keycloak-setup.md) is the current setup guide.
 
+> Ports and the Keycloak address in this document are the ones of that time. Today's are in [development.md](../development.md#ports).
+
 Design rationale and the target realm table: [requirements → Phase 4 → Keycloak cleanup + identity model](01-oauth2-oidc.md).
 
 ## Before / after

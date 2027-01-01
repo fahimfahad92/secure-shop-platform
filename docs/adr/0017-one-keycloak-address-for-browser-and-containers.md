@@ -94,7 +94,9 @@ Who follows the alias inside a container, same day:
 
 - These logins ran from a script. Python and Java on macOS 26.7.5 resolve the name without setup
 - Chrome on the same Mac: login to Keycloak's account page worked (Fahim, 2027-01-01), so Chrome resolves the name and accepts Keycloak's `Secure` cookies over HTTP there
-- **Not verified yet:** token refresh at this address, and the login through the Gateway in a real browser (both in `containerize-services`); Safari and Firefox; Windows; Linux
+- Token refresh: passed in the full-stack check on 2027-01-01, with the services on the host (`port-renumber`)
+- Chrome: login through the Gateway worked the same day (Fahim), with the services on the host
+- **Not verified yet:** both of these with the services in containers (`containerize-services`); Safari and Firefox; Windows; Linux
 - `containerize-services` runs the full-stack check (`e2e/`) against this setup
 
 ## Migration path

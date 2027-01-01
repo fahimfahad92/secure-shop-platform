@@ -24,7 +24,7 @@ Both end with the same realm. Each step in path B is collapsed; open them one at
 | User | `testuser` / `test` | Normal user |
 | User | `adminuser` / `test` | Normal user plus `admin` |
 
-Keycloak runs at `http://localhost:8081`. The admin console login is `admin` / `admin` (set in `docker/docker-compose.yml`, local only).
+Keycloak runs at `http://keycloak.localhost:9090`. The admin console login is `admin` / `admin` (set in `docker/docker-compose.yml`, local only).
 
 ## A. Import the committed realm
 
@@ -43,7 +43,7 @@ The realm file `docker/keycloak/secure-shop-realm.json` is loaded on Keycloak's 
    docker compose -f docker/docker-compose.yml up -d
    ```
    Compose refuses to start if any of the three secrets is empty.
-4. Open `http://localhost:8081`, log in, switch to the `secure-shop` realm, and check that **Clients** lists the three clients above.
+4. Open `http://keycloak.localhost:9090`, log in, switch to the `secure-shop` realm, and check that **Clients** lists the three clients above.
 
 Use the same three values when you start the Gateway and User Service, and in Postman's `clientSecret` variable. See [development.md](development.md).
 
@@ -62,6 +62,15 @@ This also deletes every user created through `/users/register`. `testuser` and `
 
 </details>
 
+### Moving an older realm to the new ports
+
+A `docker/keycloak-data/` folder from before 2027-01-01 still has the Gateway's old port, `8090`. Login then fails with "Invalid parameter: redirect_uri". Pick one:
+
+- **Keep your users:** log in to `http://keycloak.localhost:9090` as `admin`, switch to the `secure-shop` realm, open **Clients** → `secure-shop-gateway`, and change `8090` to `8080` in every URL field: root, redirect, post logout redirect, web origins and admin.
+- **Start fresh:** re-import the realm as described above. This deletes every user created through `/users/register`.
+
+Postgres needs no change.
+
 ## B. Build it by hand
 
 All steps are in the Keycloak 26 admin console.
@@ -74,7 +83,7 @@ The compose file always imports the committed realm on a fresh start, so start K
 1. Start it: steps 1 to 3 of path A.
 2. In the console, switch to `secure-shop`, go to **Realm settings** → **Action** menu (top right) → **Delete**, and confirm.
 
-The secrets in `docker/.env` don't matter for path B; Keycloak generates new ones in step 4. Pointing the services at another Keycloak instead works the same way, as long as it runs on port 8081 or you change the `issuer-uri` and `keycloak.admin.base-url` properties.
+The secrets in `docker/.env` don't matter for path B; Keycloak generates new ones in step 4. Pointing the services at another Keycloak instead works the same way, as long as it runs on port 9090 or you change the `issuer-uri` and `keycloak.admin.base-url` properties.
 
 </details>
 
@@ -83,7 +92,7 @@ The secrets in `docker/.env` don't matter for path B; Keycloak generates new one
 <details>
 <summary>1.1 Create the realm</summary>
 
-1. Log in to `http://localhost:8081` as `admin` / `admin`.
+1. Log in to `http://keycloak.localhost:9090` as `admin` / `admin`.
 2. Open the realm list at the top of the left menu (**Manage realms** in newer versions) and click **Create realm**.
 3. Realm name: `secure-shop`.
 4. Enabled: **On**.
@@ -201,10 +210,10 @@ Make sure `secure-shop` is the selected realm (top of the left menu) for every s
 
    | Field | Value |
    |---|---|
-   | Root URL | `http://localhost:8090` |
-   | Valid redirect URIs | `http://localhost:8090/login/oauth2/code/keycloak` |
-   | Valid post logout redirect URIs | `http://localhost:8090/` |
-   | Web origins | `http://localhost:8090` |
+   | Root URL | `http://localhost:8080` |
+   | Valid redirect URIs | `http://localhost:8080/login/oauth2/code/keycloak` |
+   | Valid post logout redirect URIs | `http://localhost:8080/` |
+   | Web origins | `http://localhost:8080` |
 
 5. Click **Save**.
 6. Open the **Credentials** tab and copy the **Client secret**. This is `KEYCLOAK_GATEWAY_CLIENT_SECRET`.
@@ -312,7 +321,7 @@ In the console: **Clients** → `secure-shop-test-client` → **Client scopes** 
 Or with curl:
 
 ```bash
-curl -s -X POST http://localhost:8081/realms/secure-shop/protocol/openid-connect/token \
+curl -s -X POST http://keycloak.localhost:9090/realms/secure-shop/protocol/openid-connect/token \
   -d grant_type=password -d client_id=secure-shop-test-client \
   -d client_secret=<secret> -d username=testuser -d password=test
 ```
@@ -339,7 +348,7 @@ Paste the `access_token` into [jwt.io](https://jwt.io) or decode the middle part
 | `400 invalid_grant` | Wrong username or password, or the user has a pending required action |
 | Browser login: "Invalid parameter: redirect_uri" | Valid redirect URIs on `secure-shop-gateway` doesn't match exactly |
 | Browser login: PKCE error | PKCE Method not `S256` on the client, or the Gateway isn't sending PKCE |
-| Logout: "Invalid redirect uri" | Valid post logout redirect URIs doesn't match `http://localhost:8090/` exactly |
+| Logout: "Invalid redirect uri" | Valid post logout redirect URIs doesn't match `http://localhost:8080/` exactly |
 | Registration returns `503` | User Service can't get a token: check `KEYCLOAK_ADMIN_CLIENT_SECRET` and the service account roles |
 
 </details>

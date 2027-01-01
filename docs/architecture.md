@@ -10,15 +10,15 @@ flowchart LR
         B[Browser / Postman]
     end
     subgraph Edge
-        G[Gateway :8090]
+        G[Gateway :8080]
     end
     subgraph Internal network
         P[Product Service :8082]
-        O[Order Service :8080]
+        O[Order Service :8081]
         U[User Service :8083]
         DB[(Postgres :5432<br/>one schema per service)]
     end
-    K[(Keycloak :8081<br/>realm secure-shop)]
+    K[(Keycloak :9090<br/>realm secure-shop)]
 
     B -- "JSESSIONID + XSRF-TOKEN cookies" --> G
     G -- "Bearer access token" --> P & O & U
@@ -293,7 +293,7 @@ sequenceDiagram
     G->>G: Invalidate session (tokens are gone with it)
     G-->>B: 302 to Keycloak end-session, with id_token_hint
     B->>K: End SSO session
-    K-->>B: 302 to http://localhost:8090/
+    K-->>B: 302 to http://localhost:8080/
     B->>G: GET / (landing page)
 ```
 
