@@ -1,0 +1,175 @@
+diff --git a/backend/gateway/src/main/java/com/fahim/gateway/auth/AuthController.java b/backend/gateway/src/main/java/com/fahim/gateway/auth/AuthController.java
+index 046409d..39451f2 100644
+--- a/backend/gateway/src/main/java/com/fahim/gateway/auth/AuthController.java
++++ b/backend/gateway/src/main/java/com/fahim/gateway/auth/AuthController.java
+@@ -17,7 +17,7 @@ class AuthController {
+ 
+     /**
+      * Landing page after logout: Keycloak's post-logout redirect URI for the Gateway client is
+-     * {@code http://localhost:8090/}.
++     * {@code http://localhost:8080/}.
+      */
+     @GetMapping("/")
+     Map<String, String> home() {
+diff --git a/backend/gateway/src/main/resources/application.properties b/backend/gateway/src/main/resources/application.properties
+index 681a10f..de0d1a6 100644
+--- a/backend/gateway/src/main/resources/application.properties
++++ b/backend/gateway/src/main/resources/application.properties
+@@ -1,9 +1,9 @@
+ spring.application.name=gateway
+ 
+-server.port=8090
++server.port=8080
+ 
+ # Browser login client. The registration id must stay "keycloak": the redirect URI registered on
+-# the secure-shop-gateway client in Keycloak is http://localhost:8090/login/oauth2/code/keycloak.
++# the secure-shop-gateway client in Keycloak is http://localhost:8080/login/oauth2/code/keycloak.
+ # Only openid is requested; Keycloak adds the client's default scopes (orders:read, orders:write,
+ # secure-shop-audience, profile, email, roles) on its own.
+ spring.security.oauth2.client.registration.keycloak.client-id=secure-shop-gateway
+@@ -13,13 +13,13 @@ spring.security.oauth2.client.registration.keycloak.scope=openid
+ 
+ # Discovery runs at startup (endpoints, JWKS, end_session_endpoint for logout), so Keycloak must be
+ # up before the Gateway starts.
+-spring.security.oauth2.client.provider.keycloak.issuer-uri=http://localhost:8081/realms/secure-shop
++spring.security.oauth2.client.provider.keycloak.issuer-uri=http://keycloak.localhost:9090/realms/secure-shop
+ spring.security.oauth2.client.provider.keycloak.user-name-attribute=preferred_username
+ 
+ # The session cookie is the only credential the browser holds.
+ server.servlet.session.cookie.http-only=true
+ server.servlet.session.cookie.same-site=lax
+ 
+-order-service.base-url=http://localhost:8080
++order-service.base-url=http://localhost:8081
+ product-service.base-url=http://localhost:8082
+ user-service.base-url=http://localhost:8083
+diff --git a/backend/order-service/src/main/resources/application.properties b/backend/order-service/src/main/resources/application.properties
+index 111da51..916234c 100644
+--- a/backend/order-service/src/main/resources/application.properties
++++ b/backend/order-service/src/main/resources/application.properties
+@@ -1,5 +1,7 @@
+ spring.application.name=order-service
+ 
++server.port=8081
++
+ spring.datasource.url=jdbc:postgresql://localhost:5432/secure_shop?currentSchema=order_schema
+ spring.datasource.username=postgres
+ spring.datasource.password=postgres
+@@ -25,7 +27,7 @@ spring.datasource.hikari.leak-detection-threshold=2000
+ spring.flyway.schemas=order_schema
+ spring.flyway.default-schema=order_schema
+ 
+-spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8081/realms/secure-shop
++spring.security.oauth2.resourceserver.jwt.issuer-uri=http://keycloak.localhost:9090/realms/secure-shop
+ # Reject tokens not minted for this service: Keycloak puts each service name in `aud`
+ # via the secure-shop-audience client scope. Missing or wrong audience -> 401.
+ spring.security.oauth2.resourceserver.jwt.audiences=order-service
+diff --git a/backend/product-service/src/main/resources/application.properties b/backend/product-service/src/main/resources/application.properties
+index 11ccb1e..215a2ab 100644
+--- a/backend/product-service/src/main/resources/application.properties
++++ b/backend/product-service/src/main/resources/application.properties
+@@ -27,7 +27,7 @@ spring.datasource.hikari.leak-detection-threshold=2000
+ spring.flyway.schemas=product_schema
+ spring.flyway.default-schema=product_schema
+ 
+-spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8081/realms/secure-shop
++spring.security.oauth2.resourceserver.jwt.issuer-uri=http://keycloak.localhost:9090/realms/secure-shop
+ # Reject tokens not minted for this service: Keycloak puts each service name in `aud`
+ # via the secure-shop-audience client scope. Missing or wrong audience -> 401.
+ spring.security.oauth2.resourceserver.jwt.audiences=product-service
+diff --git a/backend/user-service/src/main/resources/application.properties b/backend/user-service/src/main/resources/application.properties
+index 9818146..786d00b 100644
+--- a/backend/user-service/src/main/resources/application.properties
++++ b/backend/user-service/src/main/resources/application.properties
+@@ -27,7 +27,7 @@ spring.datasource.hikari.leak-detection-threshold=2000
+ spring.flyway.schemas=user_schema
+ spring.flyway.default-schema=user_schema
+ 
+-spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:8081/realms/secure-shop
++spring.security.oauth2.resourceserver.jwt.issuer-uri=http://keycloak.localhost:9090/realms/secure-shop
+ # Reject tokens not minted for this service: Keycloak puts each service name in `aud`
+ # via the secure-shop-audience client scope. Missing or wrong audience -> 401.
+ spring.security.oauth2.resourceserver.jwt.audiences=user-service
+@@ -35,7 +35,7 @@ spring.security.oauth2.resourceserver.jwt.audiences=user-service
+ # Keycloak Admin API access. The secret has no default on purpose: a missing
+ # KEYCLOAK_ADMIN_CLIENT_SECRET fails startup instead of failing the first registration. That check
+ # lives in KeycloakAdminProperties: on its own, Boot would bind the unresolved ${...} as literal text.
+-keycloak.admin.base-url=http://localhost:8081
++keycloak.admin.base-url=http://keycloak.localhost:9090
+ keycloak.admin.realm=secure-shop
+ keycloak.admin.client-id=user-service-admin-client
+ keycloak.admin.client-secret=${KEYCLOAK_ADMIN_CLIENT_SECRET}
+diff --git a/backend/user-service/src/test/java/com/fahim/userservice/config/KeycloakAdminPropertiesTest.java b/backend/user-service/src/test/java/com/fahim/userservice/config/KeycloakAdminPropertiesTest.java
+index 674f6f1..991d85d 100644
+--- a/backend/user-service/src/test/java/com/fahim/userservice/config/KeycloakAdminPropertiesTest.java
++++ b/backend/user-service/src/test/java/com/fahim/userservice/config/KeycloakAdminPropertiesTest.java
+@@ -27,7 +27,7 @@ class KeycloakAdminPropertiesTest {
+ 
+     private static KeycloakAdminProperties properties(String secret) {
+         return new KeycloakAdminProperties(
+-                "http://localhost:8081",
++                "http://keycloak.localhost:9090",
+                 "secure-shop",
+                 "user-service-admin-client",
+                 secret,
+diff --git a/docker/docker-compose.yml b/docker/docker-compose.yml
+index d2243fb..0dd25fb 100644
+--- a/docker/docker-compose.yml
++++ b/docker/docker-compose.yml
+@@ -22,13 +22,18 @@ services:
+     environment:
+       KC_BOOTSTRAP_ADMIN_USERNAME: admin
+       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
++      # One address for browser, services and containers, because it is part of every token
++      # (ADR-0017). The port is part of it too, so Keycloak listens on 9090 inside as well.
++      KC_HTTP_PORT: 9090
++      KC_HOSTNAME: http://keycloak.localhost:9090
+       # Substituted into the ${...} placeholders of the realm file at import time.
+       # Real values live in docker/.env (gitignored); see docker/.env.example.
+       KEYCLOAK_GATEWAY_CLIENT_SECRET: ${KEYCLOAK_GATEWAY_CLIENT_SECRET:?set it in docker/.env}
+       KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:?set it in docker/.env}
+       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set it in docker/.env}
+     ports:
+-      - "8081:8080"
++      # This computer only: the admin console is on the same port.
++      - "127.0.0.1:9090:9090"
+     volumes:
+       - ./keycloak-data:/opt/keycloak/data
+       - ./keycloak/secure-shop-realm.json:/opt/keycloak/data/import/secure-shop-realm.json:ro
+diff --git a/docker/keycloak/secure-shop-realm.json b/docker/keycloak/secure-shop-realm.json
+index b5ec8c9..60e0849 100644
+--- a/docker/keycloak/secure-shop-realm.json
++++ b/docker/keycloak/secure-shop-realm.json
+@@ -786,8 +786,8 @@
+       "clientId": "secure-shop-gateway",
+       "name": "API Gateway (BFF)",
+       "description": "",
+-      "rootUrl": "http://localhost:8090",
+-      "adminUrl": "http://localhost:8090",
++      "rootUrl": "http://localhost:8080",
++      "adminUrl": "http://localhost:8080",
+       "baseUrl": "",
+       "surrogateAuthRequired": false,
+       "enabled": true,
+@@ -795,10 +795,10 @@
+       "clientAuthenticatorType": "client-secret",
+       "secret": "${KEYCLOAK_GATEWAY_CLIENT_SECRET}",
+       "redirectUris": [
+-        "http://localhost:8090/login/oauth2/code/keycloak"
++        "http://localhost:8080/login/oauth2/code/keycloak"
+       ],
+       "webOrigins": [
+-        "http://localhost:8090"
++        "http://localhost:8080"
+       ],
+       "notBefore": 0,
+       "bearerOnly": false,
+@@ -816,7 +816,7 @@
+         "client.secret.creation.time": "1791018178",
+         "backchannel.logout.session.required": "true",
+         "standard.token.exchange.enabled": "false",
+-        "post.logout.redirect.uris": "http://localhost:8090/",
++        "post.logout.redirect.uris": "http://localhost:8080/",
+         "oauth2.device.authorization.grant.enabled": "false",
+         "pkce.code.challenge.method": "S256",
+         "backchannel.logout.revoke.offline.tokens": "false",

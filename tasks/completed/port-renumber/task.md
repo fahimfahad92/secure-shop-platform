@@ -3,12 +3,12 @@
 | | |
 |---|---|
 | Reference | Step 3, task 2 of 10 |
-| Source | [`docs/requirements/04-devsecops-pipeline.md`](../../docs/requirements/04-devsecops-pipeline.md) |
+| Source | [`docs/requirements/04-devsecops-pipeline.md`](../../../docs/requirements/04-devsecops-pipeline.md) |
 | Target repo | secure-shop-platform |
 | Target branch | `chore/port-renumber`, from `main` |
 | Depends on | container-design |
 | Related | ADR-0017 |
-| Stage | not started |
+| Stage | done |
 | Created | 2027-01-01 |
 
 ## Task
@@ -34,3 +34,8 @@ Keycloak's host name changes in the same edit, from `localhost` to `keycloak.loc
 | Stage | Date | Status | Note |
 |---|---|---|---|
 | — | 2027-01-01 | created | Part of the step 3 breakdown |
+| analysis | 2027-01-01 | approved | All three decisions approved |
+| plan | 2027-01-01 | approved | |
+| patch | 2027-01-01 | approved | Code and config approved. Docs and Postman updated, waiting for review. 211 service tests, the full-stack check and a Chrome login through the Gateway pass |
+| close | 2027-01-01 | approved | |
+| drill | 2027-01-01 | skipped | Mostly address changes |
