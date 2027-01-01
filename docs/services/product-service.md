@@ -64,7 +64,7 @@ The two catalog reads are public. Every other request needs a valid token whose 
 <details>
 <summary>How the token is checked</summary>
 
-1. Spring Security's resource server validates the JWT: signature against Keycloak's JWKS, issuer `http://localhost:8081/realms/secure-shop`, expiry.
+1. Spring Security's resource server validates the JWT: signature against Keycloak's JWKS, issuer `http://keycloak.localhost:9090/realms/secure-shop`, expiry.
 2. `spring.security.oauth2.resourceserver.jwt.audiences=product-service` rejects a token whose `aud` doesn't include `product-service` (`401`).
 3. `KeycloakRealmRoleConverter` turns `realm_access.roles` into `ROLE_*` authorities. Spring's default converter only reads `scope`, so without this `hasRole("admin")` would never match. The `SCOPE_*` authorities are kept as well.
 4. `GET /products` and `GET /products/{id}` (digits only) are `permitAll`. Everything else needs `hasRole("admin")`, so a new `GET` isn't public until it gets a rule ([ADR-0003](../adr/0003-gateway-checks-session-services-enforce-rules.md)). Spring's internal forward to `/error` is allowed, so a real error keeps its status.
@@ -101,7 +101,7 @@ Admins and normal users log in through the same client. A scope is granted to th
 | `server.port` | `8082` |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/secure_shop?currentSchema=product_schema` |
 | `spring.flyway.schemas` | `product_schema` |
-| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `http://localhost:8081/realms/secure-shop` |
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `http://keycloak.localhost:9090/realms/secure-shop` |
 | `spring.security.oauth2.resourceserver.jwt.audiences` | `product-service` |
 
 No secrets needed.
@@ -126,4 +126,4 @@ cd backend/product-service && ./mvnw verify   # needs Docker for Testcontainers
 
 - curl: [`postman/product-service-curl.md`](../../postman/product-service-curl.md)
 - Postman: **Product Service** folder. Run **Auth → Get Admin Token** first.
-- Through the Gateway: `GET http://localhost:8090/products` needs no login.
+- Through the Gateway: `GET http://localhost:8080/products` needs no login.

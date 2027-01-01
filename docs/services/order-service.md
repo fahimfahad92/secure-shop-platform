@@ -4,7 +4,7 @@ Orders for logged-in users. Every order belongs to the user who placed it, and n
 
 | | |
 |---|---|
-| Port | `8080` |
+| Port | `8081` |
 | Code | `backend/order-service` |
 | Type | OAuth2 resource server (validates JWTs, stateless) |
 | Database | Postgres, schema `order_schema`, table `orders` |
@@ -159,10 +159,10 @@ Each log line names the caller's `sub`, the product, the quantity and the depend
 
 | Property | Value |
 |---|---|
-| `server.port` | `8080` (Boot default, not set) |
+| `server.port` | `8081` |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/secure_shop?currentSchema=order_schema` |
 | `spring.flyway.schemas` | `order_schema` |
-| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `http://localhost:8081/realms/secure-shop` |
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `http://keycloak.localhost:9090/realms/secure-shop` |
 | `spring.security.oauth2.resourceserver.jwt.audiences` | `order-service` |
 | `product-service.base-url` | `http://localhost:8082` |
 | `product-service.connect-timeout-ms` / `read-timeout-ms` | `2000` / `3000` |
@@ -204,4 +204,4 @@ cd backend/order-service && ./mvnw verify   # needs Docker for Testcontainers
 
 - curl: [`postman/order-service-curl.md`](../../postman/order-service-curl.md)
 - Postman: **Order Service** folder, after **Auth → Get Token**
-- Through the Gateway: log in, then `POST http://localhost:8090/orders` with the CSRF header (see [gateway.md → Dev login](gateway.md#dev-login))
+- Through the Gateway: log in, then `POST http://localhost:8080/orders` with the CSRF header (see [gateway.md → Dev login](gateway.md#dev-login))

@@ -6,12 +6,16 @@ Running the stack locally, trying it out, testing, and CI.
 
 | What | Port | Started by |
 |---|---|---|
-| Order Service | `8080` | `./mvnw spring-boot:run` |
-| Keycloak | `8081` | Docker Compose |
+| Gateway | `8080` | `./mvnw spring-boot:run` |
+| Order Service | `8081` | `./mvnw spring-boot:run` |
 | Product Service | `8082` | `./mvnw spring-boot:run` |
 | User Service | `8083` | `./mvnw spring-boot:run` |
-| Gateway | `8090` | `./mvnw spring-boot:run` |
+| Keycloak | `9090`, this computer only | Docker Compose |
 | Postgres | `5432` | Docker Compose |
+
+Use `http://keycloak.localhost:9090` for Keycloak, not `localhost:9090`: the address is part of every token ([ADR-0017](adr/0017-one-keycloak-address-for-browser-and-containers.md)). If the name doesn't work on your computer, add `127.0.0.1 keycloak.localhost` to the hosts file (`/etc/hosts`, on Windows `C:\Windows\System32\drivers\etc\hosts`).
+
+The ports changed on 2027-01-01. With a Keycloak folder from before that, see [Moving an older realm to the new ports](keycloak-setup.md#moving-an-older-realm-to-the-new-ports). In Postman, import the collection again and set `clientSecret`.
 
 ## Run the full stack
 
@@ -27,7 +31,7 @@ You need Docker and JDK 21. Maven comes with each service (`./mvnw`).
    ```bash
    docker compose -f docker/docker-compose.yml up -d
    ```
-   On the first start Keycloak imports the `secure-shop` realm. Wait until `http://localhost:8081` answers.
+   On the first start Keycloak imports the `secure-shop` realm. Wait until `http://keycloak.localhost:9090` answers.
 
 3. Load the secrets into your shell:
    ```bash
@@ -77,9 +81,9 @@ Import [`postman/secure-shop-platform.postman_collection.json`](../postman/secur
 | Folder | Talks to | Start with |
 |---|---|---|
 | Auth | Keycloak directly | **Get Token** or **Get Admin Token**. Stores the token for the service folders |
-| Gateway (BFF) | Gateway `:8090` | **Dev Login (testuser)**. Needs the Gateway's `dev` profile |
+| Gateway (BFF) | Gateway `:8080` | **Dev Login (testuser)**. Needs the Gateway's `dev` profile |
 | Product Service | Product `:8082` directly | **Auth → Get Admin Token** for writes |
-| Order Service | Order `:8080` directly | **Auth → Get Token** |
+| Order Service | Order `:8081` directly | **Auth → Get Token** |
 | User Service | User `:8083` directly | **Register**, then **Auth → Get Token (registered user)** |
 
 The catalog starts empty. Create a product first (Product Service → **Create Product (admin)**), or orders fail with `400` for an unknown product.
@@ -97,7 +101,7 @@ The folders that call services directly skip the Gateway and send the bearer tok
 
 ### Browser
 
-Open `http://localhost:8090/oauth2/authorization/keycloak`, log in as `testuser` / `test`, and you land on `/auth/me`. Log out with `POST /logout` (needs the CSRF header, so use Postman or curl, or the frontend later).
+Open `http://localhost:8080/oauth2/authorization/keycloak`, log in as `testuser` / `test`, and you land on `/auth/me`. Log out with `POST /logout` (needs the CSRF header, so use Postman or curl, or the frontend later).
 
 ## Database connections
 

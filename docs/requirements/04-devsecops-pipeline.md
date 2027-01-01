@@ -92,7 +92,7 @@ Per the [ADR convention](../adr/README.md#when-to-write-one), in `docs/adr/`:
 
 | Phase | ADR | Category |
 |---|---|---|
-| 0 | Keycloak hostname/issuer strategy when the browser reaches Keycloak as `localhost:8081` and containers as `keycloak:8080` (`KC_HOSTNAME`, backchannel options, or one hostname everywhere) | architecture |
+| 0 | Keycloak hostname/issuer strategy for browser and containers ([ADR-0017](../adr/0017-one-keycloak-address-for-browser-and-containers.md)) | architecture |
 | 0 | Image build approach: Dockerfile per service vs Buildpacks (`spring-boot:build-image`) vs Jib | architecture |
 | 2–3 | Scanner choice: Semgrep vs CodeQL for SAST; OWASP Dependency-Check vs Trivy fs vs Snyk for SCA (incl. why the rejected ones) | security |
 | 1–4 | Gate policy: what fails a build (secret found, CVSS ≥ 7, image CRITICAL/HIGH), how suppressions are recorded, who approves them, how long they last | security |

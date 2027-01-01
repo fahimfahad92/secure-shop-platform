@@ -47,7 +47,7 @@ For each of the four services:
 ### Phase 2 — Actuator Lockdown
 
 For each of the four services:
-- Actuator on a separate port (`8081`), bound to loopback only
+- Actuator on a separate port (`8090`), bound to loopback only (was `8081`, which is Order Service's port since 2027-01-01)
 - `management.endpoints.web.exposure.include` explicitly lists `health,info,metrics,prometheus` — never `*`
 - `show-details: when-authorized` on the health endpoint — no DB/disk details leaked to unauthenticated callers
 - A dedicated `SecurityFilterChain` for the management port: health probe unauthenticated (orchestrator needs it), everything else requires a monitoring role

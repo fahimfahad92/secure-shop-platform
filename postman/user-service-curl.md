@@ -25,7 +25,7 @@ a Keycloak user (credentials) and a local profile row keyed by that `sub`.
 ## Log in as the new user
 
 ```bash
-TOKEN=$(curl -s -X POST http://localhost:8081/realms/secure-shop/protocol/openid-connect/token \
+TOKEN=$(curl -s -X POST http://keycloak.localhost:9090/realms/secure-shop/protocol/openid-connect/token \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "grant_type=password" \
   -d "client_id=secure-shop-test-client" \

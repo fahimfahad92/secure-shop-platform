@@ -19,7 +19,7 @@ python3 e2e/run.py
 
 On Windows, use `python` instead of `python3`.
 
-`setup` checks the tools and the ports, and says what to fix. It also creates the keys:
+`setup` checks the tools, the ports and the name `keycloak.localhost`, and says what to fix. It also creates the keys:
 
 | Keys | Where | Used by |
 |---|---|---|
@@ -34,6 +34,7 @@ Each computer has its own keys. Nothing has to be copied from another one, and n
 2. For each `MISSING` line:
    - **Docker not running:** start Docker Desktop, wait until `docker info` works, run `setup` again.
    - **Java, Docker, Compose or Python missing or too old:** tell the user what to install. Don't install it without asking.
+   - **`keycloak.localhost` doesn't lead to this computer:** show the user the line to add to the hosts file. It needs admin rights, so let them do it.
    - **Port in use:** say which one and ask. Don't stop a process you didn't start.
    - **`docker/.env` gone but `docker/keycloak-data/` exists:** ask the user. Deleting that folder deletes their local Keycloak users.
 3. Run `python3 e2e/run.py`. The first run takes minutes, because it downloads images and Maven packages. Later runs take under a minute.

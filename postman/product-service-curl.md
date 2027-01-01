@@ -8,7 +8,7 @@ Reads are public. Writes need a token carrying the `admin` realm role (and `prod
 ## Get an admin token
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST http://localhost:8081/realms/secure-shop/protocol/openid-connect/token \
+ADMIN_TOKEN=$(curl -s -X POST http://keycloak.localhost:9090/realms/secure-shop/protocol/openid-connect/token \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "grant_type=password" \
   -d "client_id=secure-shop-test-client" \

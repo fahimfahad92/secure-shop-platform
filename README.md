@@ -6,12 +6,12 @@ The browser never sees a token. It holds a session cookie, the Gateway keeps the
 
 ```mermaid
 flowchart LR
-    B[Browser / Postman] -- session cookie --> G[Gateway :8090]
+    B[Browser / Postman] -- session cookie --> G[Gateway :8080]
     G -- bearer token --> P[Product Service :8082]
-    G -- bearer token --> O[Order Service :8080]
+    G -- bearer token --> O[Order Service :8081]
     G -- bearer token --> U[User Service :8083]
     O -- product lookup --> P
-    G -. login, tokens .-> K[(Keycloak :8081)]
+    G -. login, tokens .-> K[(Keycloak :9090)]
     U -. Admin API .-> K
     P --> DB[(Postgres :5432)]
     O --> DB
@@ -22,11 +22,11 @@ flowchart LR
 
 | Service | Port | What it owns | Docs |
 |---|---|---|---|
-| Gateway | 8090 | Login, the user's session and tokens, routing | [gateway.md](docs/services/gateway.md) |
+| Gateway | 8080 | Login, the user's session and tokens, routing | [gateway.md](docs/services/gateway.md) |
 | Product Service | 8082 | Product catalog. Anyone can browse, only admins can change it | [product-service.md](docs/services/product-service.md) |
-| Order Service | 8080 | Orders. Each user sees only their own | [order-service.md](docs/services/order-service.md) |
+| Order Service | 8081 | Orders. Each user sees only their own | [order-service.md](docs/services/order-service.md) |
 | User Service | 8083 | Registration and user profiles | [user-service.md](docs/services/user-service.md) |
-| Keycloak | 8081 | Users, passwords, roles, tokens | [keycloak-setup.md](docs/keycloak-setup.md) |
+| Keycloak | 9090 | Users, passwords, roles, tokens | [keycloak-setup.md](docs/keycloak-setup.md) |
 
 ## Quick start
 

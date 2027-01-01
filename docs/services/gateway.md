@@ -4,7 +4,7 @@ The single entry point for every client. It logs users in against Keycloak, keep
 
 | | |
 |---|---|
-| Port | `8090` |
+| Port | `8080` |
 | Code | `backend/gateway` |
 | Stack | Spring Cloud Gateway Server Web MVC (servlet, not reactive), Spring Security OAuth2 Client |
 | Keycloak client | `secure-shop-gateway` (Authorization Code + PKCE). `secure-shop-test-client` for dev login only |
@@ -32,7 +32,7 @@ Checked in order, first match wins.
 | `products` | any other `GET`, and `POST`/`PUT`/`DELETE`, on `/products/**` | Product | Required | Yes |
 | `user-register` | `POST /users/register` | User `:8083` | Not needed | No |
 | `users` | `/users/**` | User | Required | Yes |
-| `orders` | `/orders/**` | Order `:8080` | Required | Yes |
+| `orders` | `/orders/**` | Order `:8081` | Required | Yes |
 | anything else | | | Denied | |
 
 Paths are forwarded unchanged: `/orders/5` on the Gateway is `/orders/5` on Order Service.
@@ -108,12 +108,12 @@ The services keep CSRF off. They only accept bearer tokens, which a browser neve
 
 | Logged in via | What happens | Response |
 |---|---|---|
-| Browser | Session invalidated, browser redirected to Keycloak's end-session endpoint with `id_token_hint`, then back to `http://localhost:8090/` | `302` |
+| Browser | Session invalidated, browser redirected to Keycloak's end-session endpoint with `id_token_hint`, then back to `http://localhost:8080/` | `302` |
 | Dev login | Session invalidated, the Gateway calls Keycloak's end-session endpoint itself with the refresh token (`DevLoginLogoutHandler`) | `204` |
 
 Ending the Keycloak session matters. Otherwise the Keycloak SSO cookie survives and the next login goes through without asking for a password.
 
-The post-logout URI `http://localhost:8090/` must match the one registered on the `secure-shop-gateway` client exactly.
+The post-logout URI `http://localhost:8080/` must match the one registered on the `secure-shop-gateway` client exactly.
 
 </details>
 
@@ -131,11 +131,11 @@ A real login needs a browser for Keycloak's form. For Postman and curl there's `
 
 ```bash
 # log in, keep cookies in a jar
-curl -c jar -b jar -X POST http://localhost:8090/auth/dev-login \
+curl -c jar -b jar -X POST http://localhost:8080/auth/dev-login \
   -H 'Content-Type: application/json' -d '{"username":"testuser","password":"test"}'
 
 # a write needs the CSRF cookie value in a header
-curl -b jar -c jar -X POST http://localhost:8090/orders \
+curl -b jar -c jar -X POST http://localhost:8080/orders \
   -H 'Content-Type: application/json' \
   -H "X-XSRF-TOKEN: $(grep XSRF-TOKEN jar | awk '{print $7}')" \
   -d '{"productId":1,"quantity":2}'
@@ -162,15 +162,15 @@ curl -b jar -c jar -X POST http://localhost:8090/orders \
 
 | Property | Value | Note |
 |---|---|---|
-| `server.port` | `8090` | |
+| `server.port` | `8080` | |
 | `...registration.keycloak.client-id` | `secure-shop-gateway` | The registration id `keycloak` is part of the redirect URI, don't rename it |
 | `...registration.keycloak.client-secret` | `${KEYCLOAK_GATEWAY_CLIENT_SECRET}` | From `docker/.env` |
 | `...registration.keycloak.scope` | `openid` | |
-| `...provider.keycloak.issuer-uri` | `http://localhost:8081/realms/secure-shop` | |
+| `...provider.keycloak.issuer-uri` | `http://keycloak.localhost:9090/realms/secure-shop` | |
 | `...provider.keycloak.user-name-attribute` | `preferred_username` | |
 | `server.servlet.session.cookie.http-only` | `true` | |
 | `server.servlet.session.cookie.same-site` | `lax` | |
-| `order-service.base-url` etc. | `http://localhost:8080` / `8082` / `8083` | Route targets |
+| `order-service.base-url` etc. | `http://localhost:8081` / `8082` / `8083` | Route targets |
 
 `application-dev.properties` adds `secure-shop.dev-login.enabled=true` and the `keycloak-test` registration (`secure-shop-test-client`, password grant, `${KEYCLOAK_TEST_CLIENT_SECRET}`).
 

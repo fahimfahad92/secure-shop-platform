@@ -2,6 +2,8 @@
 
 > **Done 2026-11-08** (step 1, PR #7), except the stretch phases 4 and 6. Kept as a record; step numbers here are the plan of that time. The living result is [`docs/threat-model/`](../threat-model/README.md) and [`docs/adr/`](../adr/README.md).
 
+> Ports and the Keycloak address in this document are the ones of that time. Today's are in [development.md](../development.md#ports).
+
 > **Refreshed 2026-10-10** against the built v1 (`secure-shop-platform` `main` @ `3afe73f`, after PR #5 Gateway BFF and PR #6 docs). The 2026-08-09 draft predated the BFF design: it had the Gateway validating JWTs and a `/auth/login` endpoint, neither of which exists. Source of truth for the system: `secure-shop-platform/docs/architecture.md` and `docs/services/*.md`.
 
 ## Goals

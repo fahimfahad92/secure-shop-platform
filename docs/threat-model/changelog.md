@@ -2,6 +2,12 @@
 
 One entry per update, newest first. Format: date, step, what changed, threats added or moved. Rules: [README.md](README.md).
 
+## 2027-01-01 — Step 3: new ports, Keycloak local only
+
+- Ports in `system.md`: Keycloak 9090 (as `keycloak.localhost`, ADR-0017), Gateway 8080, Order 8081.
+- **T27, T42:** Keycloak's port is now bound to `127.0.0.1`. Both stay `Open` and are not re-scored: the default passwords remain until step 4, and Postgres is still on the network until `containerize-services`.
+- No threats added. Thirteen High.
+
 ## 2027-01-01 — Step 3: design for containers, before the code
 
 - **Design modelled, nothing built yet.** `system.md` describes today's setup and has a section on what step 3 changes: two networks, only the Gateway and Keycloak published, both on `127.0.0.1`. New: E12, E13, F13, TB9, TB10.
