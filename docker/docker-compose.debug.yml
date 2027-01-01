@@ -1,0 +1,24 @@
+# On top of docker-compose.yml, for Postman, curl, or a service started from the IDE:
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.debug.yml up -d
+# Opens the internal ports, on this computer only, and turns dev login on.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  order-service:
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  product-service:
+    ports:
+      - "127.0.0.1:8082:8082"
+
+  user-service:
+    ports:
+      - "127.0.0.1:8083:8083"
+
+  gateway:
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      KEYCLOAK_TEST_CLIENT_SECRET: ${KEYCLOAK_TEST_CLIENT_SECRET:?set it in docker/.env}
