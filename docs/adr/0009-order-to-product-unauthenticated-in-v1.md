@@ -93,3 +93,4 @@ Review date: when step 5 starts.
 | Round | Date | Reviewer | Score | Verdict |
 |---|---|---|---|---|
 | 1 | 2026-11-08 | architecture-kata-reviewer | 8/10 | ACCEPT (defense passed 2026-11-08: the project is local R&D and never goes live, so a local attacker able to spoof Product Service already owns the machine, as in [0014](0014-accept-no-tls-local-rnd.md); server spoofing and mTLS stay out of scope for good) |
+| Reconfirmed | 2027-01-01 | Fahim | — | Trigger: services on a shared network (step 3 containers). The network holds only this project's containers on one machine, and the call still reads only public data. Step 5 supersedes this ADR |
